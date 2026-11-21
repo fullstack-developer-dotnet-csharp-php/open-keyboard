@@ -147,40 +147,121 @@ class OpenKeyboardEngineTest {
         assertEquals(1, resSh.deleteCount)
         assertEquals("கா", resSh.insertText)
 
-        // Reset and test doubling 's' + 's' -> 'க்க'
+        // User requirement: Stop 's' + 's' from auto-doubling with pulli. 'ss' types 'கக'
         engine.reset()
-        engine.handleKeyPress('s')
-        val resSs = engine.handleKeyPress('s')
-        assertEquals(1, resSs.deleteCount)
-        assertEquals("க்க", resSs.insertText)
+        val s1 = engine.handleKeyPress('s')
+        assertEquals("க", s1.insertText)
+        val s2 = engine.handleKeyPress('s')
+        assertEquals(0, s2.deleteCount)
+        assertEquals("க", s2.insertText)
 
-        // 'ssh' -> 'க்கா'
-        val resSsh = engine.handleKeyPress('h')
-        assertEquals(3, resSsh.deleteCount)
-        assertEquals("க்கா", resSsh.insertText)
-
-        // Reset and test 'a' + 'h' -> 'தா'
+        // User requirement: 'a' + 'a' types 'தத' (stop aa -> த்த)
         engine.reset()
-        engine.handleKeyPress('a')
-        val resAh = engine.handleKeyPress('h')
-        assertEquals(1, resAh.deleteCount)
-        assertEquals("தா", resAh.insertText)
+        val a1 = engine.handleKeyPress('a')
+        assertEquals("த", a1.insertText)
+        val a2 = engine.handleKeyPress('a')
+        assertEquals(0, a2.deleteCount)
+        assertEquals("த", a2.insertText)
 
-        // Reset and test 'a' + 'a' -> 'த்த'
+        // User requirement: 'b' + 'b' types 'லல' (so words like ஜயலலத can be typed without turning into ல்ல)
         engine.reset()
-        engine.handleKeyPress('a')
-        val resAa = engine.handleKeyPress('a')
-        assertEquals(1, resAa.deleteCount)
-        assertEquals("த்த", resAa.insertText)
+        val b1 = engine.handleKeyPress('b')
+        assertEquals("ல", b1.insertText)
+        val b2 = engine.handleKeyPress('b')
+        assertEquals(0, b2.deleteCount)
+        assertEquals("ல", b2.insertText)
 
-        // 'aah' -> 'த்தா'
-        val resAah = engine.handleKeyPress('h')
-        assertEquals(3, resAah.deleteCount)
-        assertEquals("த்தா", resAah.insertText)
+        // User requirement: tg MUST NOT make Sanskrit! 'tg' gives 'ன்'
+        engine.reset()
+        val t1 = engine.handleKeyPress('t')
+        assertEquals("ன", t1.insertText)
+        val t2 = engine.handleKeyPress('g')
+        assertEquals(1, t2.deleteCount)
+        assertEquals("ன்", t2.insertText) // strictly 'ன்', NOT Sanskrit 'ஸ்'
 
-        // Verify long-press mappings
-        assertEquals(",", engine.getLongPressChar('.'))
+        // rg gives 'ப்' (NOT Sanskrit 'ஷ்')
+        engine.reset()
+        engine.handleKeyPress('r')
+        val rg = engine.handleKeyPress('g')
+        assertEquals("ப்", rg.insertText)
+
+        // eg gives 'ச்' (NOT Sanskrit 'ஹ்')
+        engine.reset()
+        engine.handleKeyPress('e')
+        val eg = engine.handleKeyPress('g')
+        assertEquals("ச்", eg.insertText)
+
+        // wg gives 'ய்' (NOT Sanskrit 'க்ஷ்')
+        engine.reset()
+        engine.handleKeyPress('w')
+        val wg = engine.handleKeyPress('g')
+        assertEquals("ய்", wg.insertText)
+
+        // qg gives 'ங்' (NOT Sanskrit 'ஸ்ரீ')
+        engine.reset()
+        engine.handleKeyPress('q')
+        val qg = engine.handleKeyPress('g')
+        assertEquals("ங்", qg.insertText)
+
+        // Sanskrit composition: Long-press 'y' gives 'ஜ்', followed by 'h' gives 'ஜ'
+        val seqY = engine.findKeySequenceForOutput("ஜ்")
+        assertEquals("Yg", seqY)
+        engine.setBufferAndOutput(seqY!!, "ஜ்")
+        val jaRes = engine.handleKeyPress('h')
+        assertEquals(2, jaRes.deleteCount)
+        assertEquals("ஜ", jaRes.insertText)
+
+        // Long-press 't' gives 'ஸ்' (internal sequence 'Tg'), followed by 'h' gives 'ஸ'
+        val seqT = engine.findKeySequenceForOutput("ஸ்")
+        assertEquals("Tg", seqT)
+        engine.setBufferAndOutput(seqT!!, "ஸ்")
+        val saRes = engine.handleKeyPress('h')
+        assertEquals(2, saRes.deleteCount)
+        assertEquals("ஸ", saRes.insertText)
+
+        // User requirement: Test typing "ஜயலலத" (Jayalalitha) seamlessly
+        val wordBuilder = StringBuilder()
+        val longY = engine.getLongPressChar('y')!!
+        val seqLongY = engine.findKeySequenceForOutput(longY)!!
+        engine.setBufferAndOutput(seqLongY, longY)
+        wordBuilder.append(longY)
+        val stepH = engine.handleKeyPress('h')
+        wordBuilder.delete(wordBuilder.length - stepH.deleteCount, wordBuilder.length)
+        wordBuilder.append(stepH.insertText)
+        assertEquals("ஜ", wordBuilder.toString())
+        val stepW = engine.handleKeyPress('w')
+        if (stepW.deleteCount > 0) wordBuilder.delete(wordBuilder.length - stepW.deleteCount, wordBuilder.length)
+        wordBuilder.append(stepW.insertText)
+        assertEquals("ஜய", wordBuilder.toString())
+        val stepB1 = engine.handleKeyPress('b')
+        if (stepB1.deleteCount > 0) wordBuilder.delete(wordBuilder.length - stepB1.deleteCount, wordBuilder.length)
+        wordBuilder.append(stepB1.insertText)
+        assertEquals("ஜயல", wordBuilder.toString())
+        val stepB2 = engine.handleKeyPress('b')
+        if (stepB2.deleteCount > 0) wordBuilder.delete(wordBuilder.length - stepB2.deleteCount, wordBuilder.length)
+        wordBuilder.append(stepB2.insertText)
+        assertEquals("ஜயலல", wordBuilder.toString())
+        val stepA = engine.handleKeyPress('a')
+        if (stepA.deleteCount > 0) wordBuilder.delete(wordBuilder.length - stepA.deleteCount, wordBuilder.length)
+        wordBuilder.append(stepA.insertText)
+        assertEquals("ஜயலலத", wordBuilder.toString())
+
+        // User requirement: Long-press to Sanskrit ONLY; no long-press to mei (with dotted)
+        assertEquals(null, engine.getLongPressChar('a'))
+        assertEquals(null, engine.getLongPressChar('s'))
+        assertEquals(null, engine.getLongPressChar('b'))
+        assertEquals(null, engine.getLongPressChar('d'))
+
+        // Long-press Sanskrit keys
         assertEquals("ஸ்ரீ", engine.getLongPressChar('q'))
+        assertEquals("க்ஷ்", engine.getLongPressChar('w'))
+        assertEquals("ஹ்", engine.getLongPressChar('e'))
+        assertEquals("ஷ்", engine.getLongPressChar('r'))
+        assertEquals("ஸ்", engine.getLongPressChar('t'))
         assertEquals("ஜ்", engine.getLongPressChar('y'))
+        assertEquals("ஶ்", engine.getLongPressChar('u'))
+        assertEquals("ௐ", engine.getLongPressChar('i'))
+        assertEquals("ஃ", engine.getLongPressChar('m'))
+        assertEquals(",", engine.getLongPressChar('.'))
     }
 }

@@ -457,12 +457,14 @@
           }
         }
 
-        // Auto-detect Sanskrit 2-key mappings (e.g. yg -> ஜ்)
-        for (const [k, v] of mappings.entries()) {
-          if (k.length === 2 && k[1] === 'g' && k[0] >= 'a' && k[0] <= 'z') {
-            const lk = k[0].toLowerCase();
-            if (!longPressMappings.has(lk)) {
-              longPressMappings.set(lk, v);
+        // Auto-detect Sanskrit 2-key mappings (e.g. yg -> ஜ்) only if layout doesn't specify explicit long-press mappings
+        if (longPressMappings.size === 0) {
+          for (const [k, v] of mappings.entries()) {
+            if (k.length === 2 && k[1] === 'g' && k[0] >= 'a' && k[0] <= 'z') {
+              const lk = k[0].toLowerCase();
+              if (!longPressMappings.has(lk)) {
+                longPressMappings.set(lk, v);
+              }
             }
           }
         }

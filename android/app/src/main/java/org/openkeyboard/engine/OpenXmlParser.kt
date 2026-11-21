@@ -204,14 +204,16 @@ object OpenXmlParser {
             }
         }
 
-        // Auto-detect modifier-based Sanskrit 3rd keys (e.g. yg -> ஜ், tg -> ஸ், rg -> ஷ், eg -> ஹ், wg -> க்ஷ், qg -> ஸ்ரீ, ug -> ஶ், mg -> ஃ)
-        for ((k, v) in mappings) {
-            if (k.length == 2 && k[1] == 'g' && k[0] in 'a'..'z') {
-                val lowerKey = k[0].toString()
-                if (!longPressMappings.containsKey(lowerKey)) {
-                    longPressMappings[lowerKey] = v
-                    val badge = singleCharBadges[k] ?: v
-                    longPressBadges[lowerKey] = badge
+        // Auto-detect modifier-based Sanskrit 3rd keys only if layout doesn't specify explicit long-press mappings
+        if (longPressMappings.isEmpty()) {
+            for ((k, v) in mappings) {
+                if (k.length == 2 && k[1] == 'g' && k[0] in 'a'..'z') {
+                    val lowerKey = k[0].toString()
+                    if (!longPressMappings.containsKey(lowerKey)) {
+                        longPressMappings[lowerKey] = v
+                        val badge = singleCharBadges[k] ?: v
+                        longPressBadges[lowerKey] = badge
+                    }
                 }
             }
         }

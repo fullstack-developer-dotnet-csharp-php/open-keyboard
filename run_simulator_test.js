@@ -341,7 +341,7 @@ async function typeKeySequence(page, keys) {
   console.log('✓ Verified long-press period successfully outputs comma!');
 
   // Verify Tamil 26DT Layout: G to make dot (ag -> த், a -> த)
-  console.log('\n7. Verifying: Tamil 26DT Layout (G makes dot, a -> த, ag -> த்)');
+  console.log('\n7. Verifying: Tamil 26DT Layout (G makes dot, Sanskrit via long-press only, no auto-doubling)');
   await page.selectOption('#keymapSelect', 'Tamil 26DT.xml');
   await page.waitForTimeout(400);
 
@@ -377,20 +377,120 @@ async function typeKeySequence(page, keys) {
   console.log('Tamil 26DT: typed sg ->', dtOut, '(expected க்)');
   if (dtOut !== 'க்') throw new Error(`Expected 'க்', got '${dtOut}'`);
 
-  // 7d. Test 'ssh' -> 'க்கா'
+  // 7d. Test 'sh' -> 'கா'
   await page.click('#btnClear');
-  await dtKeyS.click();
-  await page.waitForTimeout(80);
   await dtKeyS.click();
   await page.waitForTimeout(80);
   const dtKeyH = page.locator('.gboard-key:has(.key-hint-badge:text-is("h")), .gboard-key:has(.key-main-text:text-is("அ"))').first();
   await dtKeyH.click();
   await page.waitForTimeout(100);
   dtOut = await page.inputValue('#editor');
-  console.log('Tamil 26DT: typed ssh ->', dtOut, '(expected க்கா)');
-  if (dtOut !== 'க்கா') throw new Error(`Expected 'க்கா', got '${dtOut}'`);
+  console.log('Tamil 26DT: typed sh ->', dtOut, '(expected கா)');
+  if (dtOut !== 'கா') throw new Error(`Expected 'கா', got '${dtOut}'`);
 
-  console.log('✓ Verified Tamil 26DT: a -> த, ag -> த், s -> க, sg -> க், ssh -> க்கா successfully!');
+  // 7e. Test NO consonant auto-doubling: 'aa' -> 'தத', 'ss' -> 'கக', 'bb' -> 'லல'
+  await page.click('#btnClear');
+  await dtKeyA.click();
+  await page.waitForTimeout(80);
+  await dtKeyA.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed aa ->', dtOut, '(expected தத)');
+  if (dtOut !== 'தத') throw new Error(`Expected 'தத', got '${dtOut}'`);
+
+  await page.click('#btnClear');
+  await dtKeyS.click();
+  await page.waitForTimeout(80);
+  await dtKeyS.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed ss ->', dtOut, '(expected கக)');
+  if (dtOut !== 'கக') throw new Error(`Expected 'கக', got '${dtOut}'`);
+
+  await page.click('#btnClear');
+  const dtKeyB = page.locator('.gboard-key:has(.key-hint-badge:text-is("b")), .gboard-key:has(.key-main-text:text-is("ல"))').first();
+  await dtKeyB.click();
+  await page.waitForTimeout(80);
+  await dtKeyB.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed bb ->', dtOut, '(expected லல)');
+  if (dtOut !== 'லல') throw new Error(`Expected 'லல', got '${dtOut}'`);
+
+  // 7f. Test 'tg' strictly produces 'ன்' (NOT Sanskrit 'ஸ்')
+  await page.click('#btnClear');
+  const dtKeyT = page.locator('.gboard-key:has(.key-hint-badge:text-is("t")), .gboard-key:has(.key-main-text:text-is("ன"))').first();
+  await dtKeyT.click();
+  await page.waitForTimeout(80);
+  await dtKeyG.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed tg ->', dtOut, '(expected ன்)');
+  if (dtOut !== 'ன்') throw new Error(`Expected 'ன்', got '${dtOut}'`);
+
+  // 7g. Verify long-press on 'a' does NOT produce mei 'த்'
+  await page.click('#btnClear');
+  const aBox = await dtKeyA.boundingBox();
+  await page.mouse.move(aBox.x + aBox.width / 2, aBox.y + aBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  const aLongOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: long-press a ->', aLongOut, '(expected not த்)');
+  if (aLongOut === 'த்') throw new Error(`Long-press on 'a' produced 'த்', but mei on long-press should be disabled!`);
+
+  // 7h. Verify typing "ஜயலலத" (Jayalalitha)
+  // Step 1: Long-press 'y' to get 'ஜ்'
+  await page.click('#btnClear');
+  const dtKeyY = page.locator('.gboard-key:has(.key-hint-badge:text-is("y")), .gboard-key:has(.key-third-text:text-is("ஜ்"))').first();
+  const yBox = await dtKeyY.boundingBox();
+  await page.mouse.move(yBox.x + yBox.width / 2, yBox.y + yBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  let jayaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: long-press y ->', jayaOut, '(expected ஜ்)');
+  if (jayaOut !== 'ஜ்') throw new Error(`Expected 'ஜ்', got '${jayaOut}'`);
+
+  // Step 2: Tap 'h' -> produces 'ஜ'
+  await dtKeyH.click();
+  await page.waitForTimeout(100);
+  jayaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed h ->', jayaOut, '(expected ஜ)');
+  if (jayaOut !== 'ஜ') throw new Error(`Expected 'ஜ', got '${jayaOut}'`);
+
+  // Step 3: Tap 'w' -> produces 'ய'
+  const dtKeyW = page.locator('.gboard-key:has(.key-hint-badge:text-is("w")), .gboard-key:has(.key-main-text:text-is("ய"))').first();
+  await dtKeyW.click();
+  await page.waitForTimeout(100);
+  jayaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed w ->', jayaOut, '(expected ஜய)');
+  if (jayaOut !== 'ஜய') throw new Error(`Expected 'ஜய', got '${jayaOut}'`);
+
+  // Step 4: Tap 'b' -> produces 'ல'
+  await dtKeyB.click();
+  await page.waitForTimeout(100);
+  jayaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed b ->', jayaOut, '(expected ஜயல)');
+  if (jayaOut !== 'ஜயல') throw new Error(`Expected 'ஜயல', got '${jayaOut}'`);
+
+  // Step 5: Tap 'b' again -> produces 'ல' (bb -> லல, no auto-doubling!)
+  await dtKeyB.click();
+  await page.waitForTimeout(100);
+  jayaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed second b ->', jayaOut, '(expected ஜயலல)');
+  if (jayaOut !== 'ஜயலல') throw new Error(`Expected 'ஜயலல', got '${jayaOut}'`);
+
+  // Step 6: Tap 'a' -> produces 'த'
+  await dtKeyA.click();
+  await page.waitForTimeout(100);
+  jayaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed a ->', jayaOut, '(expected ஜயலலத)');
+  if (jayaOut !== 'ஜயலலத') throw new Error(`Expected 'ஜயலலத', got '${jayaOut}'`);
+
+  console.log('✓ Verified Tamil 26DT: full typing of "ஜயலலத" succeeded perfectly!');
 
   await page.screenshot({ path: path.join(artDir, 'test_tamil26dt_verified.png') });
   console.log('Saved test_tamil26dt_verified.png');
