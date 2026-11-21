@@ -340,6 +340,61 @@ async function typeKeySequence(page, keys) {
   if (commaOut !== ',') throw new Error(`Expected ',', got '${commaOut}'`);
   console.log('✓ Verified long-press period successfully outputs comma!');
 
+  // Verify Tamil 26DT Layout: G to make dot (ag -> த், a -> த)
+  console.log('\n7. Verifying: Tamil 26DT Layout (G makes dot, a -> த, ag -> த்)');
+  await page.selectOption('#keymapSelect', 'Tamil 26DT.xml');
+  await page.waitForTimeout(400);
+
+  // 7a. Test 'a' -> 'த'
+  await page.click('#btnClear');
+  const dtKeyA = page.locator('.gboard-key:has(.key-hint-badge:text-is("a")), .gboard-key:has(.key-main-text:text-is("த"))').first();
+  await dtKeyA.click();
+  await page.waitForTimeout(100);
+  let dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed a ->', dtOut, '(expected த)');
+  if (dtOut !== 'த') throw new Error(`Expected 'த', got '${dtOut}'`);
+
+  // 7b. Test 'g' after 'a' -> 'த்' (G makes dot!)
+  const dtKeyG = page.locator('.gboard-key:has(.key-hint-badge:text-is("g")), .gboard-key:has(.key-main-text:text-is("g"))').first();
+  await dtKeyG.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed ag ->', dtOut, '(expected த்)');
+  if (dtOut !== 'த்') throw new Error(`Expected 'த்', got '${dtOut}'`);
+
+  // 7c. Test 's' -> 'க' and 'sg' -> 'க்'
+  await page.click('#btnClear');
+  const dtKeyS = page.locator('.gboard-key:has(.key-hint-badge:text-is("s")), .gboard-key:has(.key-main-text:text-is("க"))').first();
+  await dtKeyS.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed s ->', dtOut, '(expected க)');
+  if (dtOut !== 'க') throw new Error(`Expected 'க', got '${dtOut}'`);
+
+  await dtKeyG.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed sg ->', dtOut, '(expected க்)');
+  if (dtOut !== 'க்') throw new Error(`Expected 'க்', got '${dtOut}'`);
+
+  // 7d. Test 'ssh' -> 'க்கா'
+  await page.click('#btnClear');
+  await dtKeyS.click();
+  await page.waitForTimeout(80);
+  await dtKeyS.click();
+  await page.waitForTimeout(80);
+  const dtKeyH = page.locator('.gboard-key:has(.key-hint-badge:text-is("h")), .gboard-key:has(.key-main-text:text-is("அ"))').first();
+  await dtKeyH.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed ssh ->', dtOut, '(expected க்கா)');
+  if (dtOut !== 'க்கா') throw new Error(`Expected 'க்கா', got '${dtOut}'`);
+
+  console.log('✓ Verified Tamil 26DT: a -> த, ag -> த், s -> க, sg -> க், ssh -> க்கா successfully!');
+
+  await page.screenshot({ path: path.join(artDir, 'test_tamil26dt_verified.png') });
+  console.log('Saved test_tamil26dt_verified.png');
+
   await page.screenshot({ path: path.join(artDir, 'test_tamil26_only_verified.png') });
   console.log('Saved test_tamil26_only_verified.png');
 

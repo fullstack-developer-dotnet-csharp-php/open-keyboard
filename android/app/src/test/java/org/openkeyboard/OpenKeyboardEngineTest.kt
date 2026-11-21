@@ -111,4 +111,76 @@ class OpenKeyboardEngineTest {
         assertEquals(",", engine.getLongPressChar('.'))
         assertEquals(",", engine.getLongPressBadge('.'))
     }
+
+    @Test
+    fun testTamil26DTLogic() {
+        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26DT.xml").inputStream()
+        val parsed = OpenXmlParser.parse(stream, "Tamil 26DT.xml")
+        val engine = OpenKeyboardEngine(parsed)
+
+        assertEquals("Tamil 26DT", parsed.info.keyboard)
+
+        // 1. 'a' gives 'த' (no pulli)
+        val resA = engine.handleKeyPress('a')
+        assertEquals(0, resA.deleteCount)
+        assertEquals("த", resA.insertText)
+
+        // 2. 'g' after 'a' gives 'த்' (G makes dot!)
+        val resAg = engine.handleKeyPress('g')
+        assertEquals(1, resAg.deleteCount)
+        assertEquals("த்", resAg.insertText)
+
+        // Reset and test 's' -> 'க', 'sg' -> 'க்'
+        engine.reset()
+        val resS = engine.handleKeyPress('s')
+        assertEquals(0, resS.deleteCount)
+        assertEquals("க", resS.insertText)
+
+        val resSg = engine.handleKeyPress('g')
+        assertEquals(1, resSg.deleteCount)
+        assertEquals("க்", resSg.insertText)
+
+        // Reset and test 's' + 'h' -> 'கா'
+        engine.reset()
+        engine.handleKeyPress('s')
+        val resSh = engine.handleKeyPress('h')
+        assertEquals(1, resSh.deleteCount)
+        assertEquals("கா", resSh.insertText)
+
+        // Reset and test doubling 's' + 's' -> 'க்க'
+        engine.reset()
+        engine.handleKeyPress('s')
+        val resSs = engine.handleKeyPress('s')
+        assertEquals(1, resSs.deleteCount)
+        assertEquals("க்க", resSs.insertText)
+
+        // 'ssh' -> 'க்கா'
+        val resSsh = engine.handleKeyPress('h')
+        assertEquals(3, resSsh.deleteCount)
+        assertEquals("க்கா", resSsh.insertText)
+
+        // Reset and test 'a' + 'h' -> 'தா'
+        engine.reset()
+        engine.handleKeyPress('a')
+        val resAh = engine.handleKeyPress('h')
+        assertEquals(1, resAh.deleteCount)
+        assertEquals("தா", resAh.insertText)
+
+        // Reset and test 'a' + 'a' -> 'த்த'
+        engine.reset()
+        engine.handleKeyPress('a')
+        val resAa = engine.handleKeyPress('a')
+        assertEquals(1, resAa.deleteCount)
+        assertEquals("த்த", resAa.insertText)
+
+        // 'aah' -> 'த்தா'
+        val resAah = engine.handleKeyPress('h')
+        assertEquals(3, resAah.deleteCount)
+        assertEquals("த்தா", resAah.insertText)
+
+        // Verify long-press mappings
+        assertEquals(",", engine.getLongPressChar('.'))
+        assertEquals("ஸ்ரீ", engine.getLongPressChar('q'))
+        assertEquals("ஜ்", engine.getLongPressChar('y'))
+    }
 }

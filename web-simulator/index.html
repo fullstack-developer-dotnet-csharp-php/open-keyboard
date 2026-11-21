@@ -624,7 +624,15 @@
       const maps = window.BUNDLED_KEYMAPS || (typeof BUNDLED_KEYMAPS !== 'undefined' ? BUNDLED_KEYMAPS : null);
       if (!maps) return;
       const keys = Object.keys(maps);
-      keys.sort((a, b) => (a === "English.xml" ? -1 : b === "English.xml" ? 1 : a === "Tamil 26.xml" ? -1 : b === "Tamil 26.xml" ? 1 : a.localeCompare(b)));
+      keys.sort((a, b) => {
+        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml"];
+        const idxA = order.indexOf(a);
+        const idxB = order.indexOf(b);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return a.localeCompare(b);
+      });
 
       keymapSelect.innerHTML = "";
       keys.forEach(k => {
@@ -1028,7 +1036,15 @@
       const dd = document.getElementById("layoutDropdown");
       dd.innerHTML = "";
       const keys = Object.keys(window.BUNDLED_KEYMAPS);
-      keys.sort((a, b) => (a === "English.xml" ? -1 : b === "English.xml" ? 1 : a === "Tamil 26.xml" ? -1 : b === "Tamil 26.xml" ? 1 : a.localeCompare(b)));
+      keys.sort((a, b) => {
+        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml"];
+        const idxA = order.indexOf(a);
+        const idxB = order.indexOf(b);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return a.localeCompare(b);
+      });
 
       keys.forEach(k => {
         const item = window.BUNDLED_KEYMAPS[k];
