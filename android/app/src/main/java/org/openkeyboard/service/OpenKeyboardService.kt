@@ -260,7 +260,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
 
         val res = eng.handleBackspace(currentLayer)
-        if (res.deleteCount > 0 && res.insertText.isEmpty()) {
+        if (res.deleteCount == 1 && res.insertText.isEmpty() && res.currentBuffer.isEmpty()) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         } else {
             if (res.deleteCount > 0) {

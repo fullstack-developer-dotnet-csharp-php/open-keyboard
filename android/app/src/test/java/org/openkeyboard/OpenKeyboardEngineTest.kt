@@ -209,32 +209,30 @@ class OpenKeyboardEngineTest {
         val qg = engine.handleKeyPress('g')
         assertEquals("ங்", qg.insertText)
 
-        // Sanskrit composition: Long-press 'y' gives 'ஜ்', followed by 'h' gives 'ஜ'
-        val seqY = engine.findKeySequenceForOutput("ஜ்")
-        assertEquals("Yg", seqY)
-        engine.setBufferAndOutput(seqY!!, "ஜ்")
-        val jaRes = engine.handleKeyPress('h')
-        assertEquals(2, jaRes.deleteCount)
-        assertEquals("ஜ", jaRes.insertText)
+        // Sanskrit composition (DT mode = NO dot by default; G adds dot, h adds ா):
+        // Long-press 'y' gives 'ஜ', followed by 'g' gives 'ஜ்'
+        val seqY = engine.findKeySequenceForOutput("ஜ")
+        assertEquals("\u00B7y", seqY)
+        engine.setBufferAndOutput(seqY!!, "ஜ")
+        val jiDotRes = engine.handleKeyPress('g')
+        assertEquals(1, jiDotRes.deleteCount)
+        assertEquals("ஜ்", jiDotRes.insertText)
 
-        // Long-press 't' gives 'ஸ்' (internal sequence 'Tg'), followed by 'h' gives 'ஸ'
-        val seqT = engine.findKeySequenceForOutput("ஸ்")
-        assertEquals("Tg", seqT)
-        engine.setBufferAndOutput(seqT!!, "ஸ்")
-        val saRes = engine.handleKeyPress('h')
-        assertEquals(2, saRes.deleteCount)
-        assertEquals("ஸ", saRes.insertText)
+        // Long-press 't' gives 'ஸ', followed by 'h' gives 'ஸா'
+        val seqT = engine.findKeySequenceForOutput("ஸ")
+        assertEquals("\u00B7t", seqT)
+        engine.setBufferAndOutput(seqT!!, "ஸ")
+        val saaRes = engine.handleKeyPress('h')
+        assertEquals(1, saaRes.deleteCount)
+        assertEquals("ஸா", saaRes.insertText)
 
-        // User requirement: Test typing "ஜயலலத" (Jayalalitha) seamlessly
+        // User requirement: Test typing "ஜயலலத" (Jayalalitha) seamlessly (no h needed!)
         val wordBuilder = StringBuilder()
         val longY = engine.getLongPressChar('y')!!
+        assertEquals("ஜ", longY)
         val seqLongY = engine.findKeySequenceForOutput(longY)!!
         engine.setBufferAndOutput(seqLongY, longY)
         wordBuilder.append(longY)
-        val stepH = engine.handleKeyPress('h')
-        wordBuilder.delete(wordBuilder.length - stepH.deleteCount, wordBuilder.length)
-        wordBuilder.append(stepH.insertText)
-        assertEquals("ஜ", wordBuilder.toString())
         val stepW = engine.handleKeyPress('w')
         if (stepW.deleteCount > 0) wordBuilder.delete(wordBuilder.length - stepW.deleteCount, wordBuilder.length)
         wordBuilder.append(stepW.insertText)
@@ -258,14 +256,14 @@ class OpenKeyboardEngineTest {
         assertEquals(null, engine.getLongPressChar('b'))
         assertEquals(null, engine.getLongPressChar('d'))
 
-        // Long-press Sanskrit keys
+        // Long-press Sanskrit keys (dot removed in DT mode!)
         assertEquals("ஸ்ரீ", engine.getLongPressChar('q'))
-        assertEquals("க்ஷ்", engine.getLongPressChar('w'))
-        assertEquals("ஹ்", engine.getLongPressChar('e'))
-        assertEquals("ஷ்", engine.getLongPressChar('r'))
-        assertEquals("ஸ்", engine.getLongPressChar('t'))
-        assertEquals("ஜ்", engine.getLongPressChar('y'))
-        assertEquals("ஶ்", engine.getLongPressChar('u'))
+        assertEquals("க்ஷ", engine.getLongPressChar('w'))
+        assertEquals("ஹ", engine.getLongPressChar('e'))
+        assertEquals("ஷ", engine.getLongPressChar('r'))
+        assertEquals("ஸ", engine.getLongPressChar('t'))
+        assertEquals("ஜ", engine.getLongPressChar('y'))
+        assertEquals("ஶ", engine.getLongPressChar('u'))
         assertEquals("ௐ", engine.getLongPressChar('i'))
         assertEquals("ஃ", engine.getLongPressChar('m'))
         assertEquals(",", engine.getLongPressChar('.'))
@@ -275,35 +273,44 @@ class OpenKeyboardEngineTest {
         engine.reset()
         assertEquals(".", engine.handleKeyPress('g').insertText)
 
-        // Verify typing "பஷப" and "பஷ்ப" (no accidental Rgr -> ஷை override)
+        // Verify typing "பஷப" (r + long-press r + r -> no h needed!)
         val pashaba = StringBuilder()
         engine.reset()
-        val p1 = engine.handleKeyPress('r')
-        pashaba.append(p1.insertText)
+        pashaba.append(engine.handleKeyPress('r').insertText)
         val longR = engine.getLongPressChar('r')!!
+        assertEquals("ஷ", longR)
         engine.setBufferAndOutput(engine.findKeySequenceForOutput(longR)!!, longR)
         pashaba.append(longR)
-        val sha = engine.handleKeyPress('h')
-        if (sha.deleteCount > 0) pashaba.delete(pashaba.length - sha.deleteCount, pashaba.length)
-        pashaba.append(sha.insertText)
         val p2 = engine.handleKeyPress('r')
         if (p2.deleteCount > 0) pashaba.delete(pashaba.length - p2.deleteCount, pashaba.length)
         pashaba.append(p2.insertText)
         assertEquals("பஷப", pashaba.toString())
 
-        // Verify "பஷ்ப" (ஷ் + ப without h does NOT become ஷை)
+        // Verify "பஷ்ப" (r + long-press r + g (dot) + r)
         val pashpa = StringBuilder()
         engine.reset()
         pashpa.append(engine.handleKeyPress('r').insertText)
         engine.setBufferAndOutput(engine.findKeySequenceForOutput(longR)!!, longR)
         pashpa.append(longR)
+        val shaDot = engine.handleKeyPress('g')
+        if (shaDot.deleteCount > 0) pashpa.delete(pashpa.length - shaDot.deleteCount, pashpa.length)
+        pashpa.append(shaDot.insertText)
+        assertEquals("பஷ்", pashpa.toString())
         val p3 = engine.handleKeyPress('r')
         if (p3.deleteCount > 0) pashpa.delete(pashpa.length - p3.deleteCount, pashpa.length)
         pashpa.append(p3.insertText)
         assertEquals("பஷ்ப", pashpa.toString())
 
-        // Verify ஷை uses 'y' now
+        // Verify ஷை uses 'y'
         engine.setBufferAndOutput(engine.findKeySequenceForOutput(longR)!!, longR)
         assertEquals("ஷை", engine.handleKeyPress('y').insertText)
+
+        // Verify Backspace cleanly deletes multi-codepoint Sanskrit "க்ஷ"
+        val longW = engine.getLongPressChar('w')!!
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longW)!!, longW)
+        val bsW = engine.handleBackspace()
+        assertEquals(3, bsW.deleteCount)
+        assertEquals("", bsW.insertText)
+        assertEquals("", bsW.currentBuffer)
     }
 }

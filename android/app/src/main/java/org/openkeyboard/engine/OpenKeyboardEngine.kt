@@ -144,6 +144,15 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
             buffer.deleteCharAt(buffer.length - 1)
             if (buffer.isNotEmpty()) {
                 val match = getExactMatch(root, buffer.toString())
+                if (match == null && deleteCount > 0) {
+                    buffer.clear()
+                    lastOutput = ""
+                    return EngineResult(
+                        deleteCount = deleteCount,
+                        insertText = "",
+                        currentBuffer = ""
+                    )
+                }
                 lastOutput = match ?: ""
                 return EngineResult(
                     deleteCount = deleteCount,

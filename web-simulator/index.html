@@ -576,6 +576,11 @@
           this.buffer = this.buffer.slice(0, -1);
           if (this.buffer.length > 0) {
             const match = this.getMatch(this.buffer);
+            if (match === null && del > 0) {
+              this.buffer = "";
+              this.lastOutput = "";
+              return { deleteCount: del, insertText: "", buffer: "" };
+            }
             this.lastOutput = match || "";
             return { deleteCount: del, insertText: this.lastOutput, buffer: this.buffer };
           } else {

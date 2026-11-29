@@ -447,10 +447,9 @@ async function typeKeySequence(page, keys) {
   console.log('Tamil 26DT: long-press a ->', aLongOut, '(expected not த்)');
   if (aLongOut === 'த்') throw new Error(`Long-press on 'a' produced 'த்', but mei on long-press should be disabled!`);
 
-  // 7h. Verify typing "ஜயலலத" (Jayalalitha)
-  // Step 1: Long-press 'y' to get 'ஜ்'
+  // 7h. Verify typing "ஜயலலத" (Jayalalitha) in DT mode (long-press y -> ஜ directly, no dot!)
   await page.click('#btnClear');
-  const dtKeyY = page.locator('.gboard-key:has(.key-hint-badge:text-is("y")), .gboard-key:has(.key-third-text:text-is("ஜ்"))').first();
+  const dtKeyY = page.locator('.gboard-key:has(.key-hint-badge:text-is("y")), .gboard-key:has(.key-third-text:text-is("ஜ"))').first();
   const yBox = await dtKeyY.boundingBox();
   await page.mouse.move(yBox.x + yBox.width / 2, yBox.y + yBox.height / 2);
   await page.mouse.down();
@@ -458,17 +457,10 @@ async function typeKeySequence(page, keys) {
   await page.mouse.up();
   await page.waitForTimeout(100);
   let jayaOut = await page.inputValue('#editor');
-  console.log('Tamil 26DT: long-press y ->', jayaOut, '(expected ஜ்)');
-  if (jayaOut !== 'ஜ்') throw new Error(`Expected 'ஜ்', got '${jayaOut}'`);
-
-  // Step 2: Tap 'h' -> produces 'ஜ'
-  await dtKeyH.click();
-  await page.waitForTimeout(100);
-  jayaOut = await page.inputValue('#editor');
-  console.log('Tamil 26DT: typed h ->', jayaOut, '(expected ஜ)');
+  console.log('Tamil 26DT: long-press y ->', jayaOut, '(expected ஜ)');
   if (jayaOut !== 'ஜ') throw new Error(`Expected 'ஜ', got '${jayaOut}'`);
 
-  // Step 3: Tap 'w' -> produces 'ய'
+  // Step 2: Tap 'w' -> produces 'ய'
   const dtKeyW = page.locator('.gboard-key:has(.key-hint-badge:text-is("w")), .gboard-key:has(.key-main-text:text-is("ய"))').first();
   await dtKeyW.click();
   await page.waitForTimeout(100);
@@ -476,21 +468,21 @@ async function typeKeySequence(page, keys) {
   console.log('Tamil 26DT: typed w ->', jayaOut, '(expected ஜய)');
   if (jayaOut !== 'ஜய') throw new Error(`Expected 'ஜய', got '${jayaOut}'`);
 
-  // Step 4: Tap 'b' -> produces 'ல'
+  // Step 3: Tap 'b' -> produces 'ல'
   await dtKeyB.click();
   await page.waitForTimeout(100);
   jayaOut = await page.inputValue('#editor');
   console.log('Tamil 26DT: typed b ->', jayaOut, '(expected ஜயல)');
   if (jayaOut !== 'ஜயல') throw new Error(`Expected 'ஜயல', got '${jayaOut}'`);
 
-  // Step 5: Tap 'b' again -> produces 'ல' (bb -> லல, no auto-doubling!)
+  // Step 4: Tap 'b' again -> produces 'ல' (bb -> லல, no auto-doubling!)
   await dtKeyB.click();
   await page.waitForTimeout(100);
   jayaOut = await page.inputValue('#editor');
   console.log('Tamil 26DT: typed second b ->', jayaOut, '(expected ஜயலல)');
   if (jayaOut !== 'ஜயலல') throw new Error(`Expected 'ஜயலல', got '${jayaOut}'`);
 
-  // Step 6: Tap 'a' -> produces 'த'
+  // Step 5: Tap 'a' -> produces 'த'
   await dtKeyA.click();
   await page.waitForTimeout(100);
   jayaOut = await page.inputValue('#editor');
@@ -505,7 +497,7 @@ async function typeKeySequence(page, keys) {
   console.log(`Tamil 26DT Key g: main='${dtGMain}', badge='${dtGBadge}' (expected ., g)`);
   if (dtGMain !== '.' || dtGBadge !== 'g') throw new Error(`Expected Tamil 26DT 'g' key to show . / g, got '${dtGMain}' / '${dtGBadge}'`);
 
-  // 7j. Verify typing "பஷப" in Tamil 26DT (r + long-press r + h + r)
+  // 7j. Verify typing "பஷப" in Tamil 26DT (r + long-press r + r) & "பஷ்ப" (r + long-press r + g + r)
   await page.click('#btnClear');
   const dtKeyR = page.locator('.gboard-key:has(.key-hint-badge:text-is("r")), .gboard-key:has(.key-main-text:text-is("ப"))').first();
   await dtKeyR.click();
@@ -516,13 +508,27 @@ async function typeKeySequence(page, keys) {
   await page.waitForTimeout(450);
   await page.mouse.up();
   await page.waitForTimeout(100);
-  await dtKeyH.click();
-  await page.waitForTimeout(80);
   await dtKeyR.click();
   await page.waitForTimeout(100);
   const pashabaOut = await page.inputValue('#editor');
   console.log('Tamil 26DT: typed பஷப ->', pashabaOut, '(expected பஷப)');
   if (pashabaOut !== 'பஷப') throw new Error(`Expected 'பஷப', got '${pashabaOut}'`);
+
+  await page.click('#btnClear');
+  await dtKeyR.click();
+  await page.waitForTimeout(80);
+  await page.mouse.move(rBox.x + rBox.width / 2, rBox.y + rBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  await dtKeyG.click();
+  await page.waitForTimeout(80);
+  await dtKeyR.click();
+  await page.waitForTimeout(100);
+  const pashpaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed பஷ்ப ->', pashpaOut, '(expected பஷ்ப)');
+  if (pashpaOut !== 'பஷ்ப') throw new Error(`Expected 'பஷ்ப', got '${pashpaOut}'`);
 
   await page.screenshot({ path: path.join(artDir, 'test_tamil26dt_verified.png') });
   console.log('Saved test_tamil26dt_verified.png');
