@@ -446,4 +446,73 @@ class OpenKeyboardEngineTest {
         pb.append(o2.insertText)
         assertEquals("பஷப", pb.toString())
     }
+
+    @Test
+    fun testTamil99AndRowOverrides() {
+        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 99.xml").inputStream()
+        val parsed = OpenXmlParser.parse(stream, "Tamil 99.xml")
+        val engine = OpenKeyboardEngine(parsed)
+
+        assertEquals("Tamil 99", parsed.info.keyboard)
+        assertEquals(12, parsed.info.r1Size)
+        assertEquals(11, parsed.info.r2Size)
+        assertEquals(8, parsed.info.r3Size)
+        assertEquals(7, parsed.info.r4Size)
+        assertEquals(listOf("q","w","e","r","t","y","u","i","o","p","[","]"), parsed.info.row1Keys)
+        assertEquals(listOf("a","s","d","f","g","h","j","k","l",";","'"), parsed.info.row2Keys)
+        assertEquals(listOf("z","x","c","v","b","n","m","/"), parsed.info.row3Keys)
+        assertEquals(listOf("SYM","SMILEY","LANG","SPACE",",",".","ENTER"), parsed.info.row4Keys)
+
+        // Consonants including [, ], ;, ', /
+        assertEquals("ச", engine.getBadgeForChar('['))
+        assertEquals("ஞ", engine.getBadgeForChar(']'))
+        assertEquals("ந", engine.getBadgeForChar(';'))
+        assertEquals("ய", engine.getBadgeForChar('\''))
+        assertEquals("ழ", engine.getBadgeForChar('/'))
+
+        // Pulli via 'f', vowel via 'q'
+        assertEquals("க", engine.handleKeyPress('h').insertText)
+        assertEquals("க்", engine.handleKeyPress('f').insertText)
+        engine.reset()
+        assertEquals("க", engine.handleKeyPress('h').insertText)
+        assertEquals("கா", engine.handleKeyPress('q').insertText)
+
+        // Tamil 99 auto-doubling: h + h -> க்க, + q -> க்கா, + f -> க்க்
+        engine.reset()
+        assertEquals("க", engine.handleKeyPress('h').insertText)
+        val hh = engine.handleKeyPress('h')
+        assertEquals(1, hh.deleteCount)
+        assertEquals("க்க", hh.insertText)
+        assertEquals("க்கா", engine.handleKeyPress('q').insertText)
+
+        // Break auto-doubling with 'a': h -> a -> h produces கக
+        engine.reset()
+        assertEquals("க", engine.handleKeyPress('h').insertText)
+        assertEquals("க", engine.handleKeyPress('a').insertText)
+        val afterBreak = engine.handleKeyPress('h')
+        assertEquals(0, afterBreak.deleteCount)
+        assertEquals("க", afterBreak.insertText)
+
+        // Tamil 99 auto nasal-stop pairs: ங்க (b+h), ந்த (;+l), ம்ப (k+j), ன்ற (i+u)
+        engine.reset()
+        engine.handleKeyPress('b')
+        assertEquals("ங்க", engine.handleKeyPress('h').insertText)
+        engine.reset()
+        engine.handleKeyPress(';')
+        assertEquals("ந்த", engine.handleKeyPress('l').insertText)
+        engine.reset()
+        engine.handleKeyPress('k')
+        assertEquals("ம்ப", engine.handleKeyPress('j').insertText)
+        engine.reset()
+        engine.handleKeyPress('i')
+        assertEquals("ன்ற", engine.handleKeyPress('u').insertText)
+
+        // Sanskrit long-press: 'e' -> ஜ, + 'f' -> ஜ், + 'q' -> ஜா
+        val longE = engine.getLongPressChar('e')!!
+        assertEquals("ஜ", longE)
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longE)!!, longE)
+        assertEquals("ஜ்", engine.handleKeyPress('f').insertText)
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longE)!!, longE)
+        assertEquals("ஜா", engine.handleKeyPress('q').insertText)
+    }
 }

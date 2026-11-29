@@ -580,11 +580,11 @@ async function typeKeySequence(page, keys) {
   console.log('✓ Verified SimpleDT Layout keycaps and typing!');
   await page.screenshot({ path: path.join(artDir, 'test_simpledt_verified.png') });
 
-  // 10. Verifying Keyboard Selection dropdown shows only the 5 supported layouts & is scrollable
-  console.log('\n10. Verifying: Only 5 supported layouts remain & Keyboard Selection dropdown is scrollable');
+  // 10. Verifying Keyboard Selection dropdown shows only the 6 supported layouts & is scrollable
+  console.log('\n10. Verifying: Only 6 supported layouts remain & Keyboard Selection dropdown is scrollable');
   const remainingLayouts = await page.evaluate(() => Object.keys(window.BUNDLED_KEYMAPS).sort());
   console.log('Remaining bundled layouts:', remainingLayouts);
-  const expectedLayouts = ['English.xml', 'Simple.xml', 'SimpleDT.xml', 'Tamil 26.xml', 'Tamil 26DT.xml'];
+  const expectedLayouts = ['English.xml', 'Simple.xml', 'SimpleDT.xml', 'Tamil 26.xml', 'Tamil 26DT.xml', 'Tamil 99.xml'];
   if (JSON.stringify(remainingLayouts) !== JSON.stringify(expectedLayouts)) {
     throw new Error(`Expected ${JSON.stringify(expectedLayouts)}, got ${JSON.stringify(remainingLayouts)}`);
   }
@@ -609,7 +609,33 @@ async function typeKeySequence(page, keys) {
     throw new Error(`Expected dropdown to scroll vertically, got ${JSON.stringify(ddMetrics)}`);
   }
   await page.screenshot({ path: path.join(artDir, 'test_dropdown_scrollable.png') });
-  console.log('✓ Verified only 5 supported layouts exist & Keyboard Selection dropdown scrolls cleanly!');
+  console.log('✓ Verified only 6 supported layouts exist & Keyboard Selection dropdown scrolls cleanly!');
+
+  // 11. Verifying Tamil 99 with XML Header Row Size Overrides (R1=12, R2=11, R3=8, R4=7)
+  console.log('\n11. Verifying: Tamil 99 (R1=12, R2=11, R3=8, R4=7 row overrides)');
+  await page.selectOption('#keymapSelect', 'Tamil 99.xml');
+  await page.waitForTimeout(300);
+  const t99Row1 = await page.locator('.gboard-row:nth-child(1) .key-main-text').allTextContents();
+  const t99Row2 = await page.locator('.gboard-row:nth-child(2) .key-main-text').allTextContents();
+  const t99Row3 = await page.locator('.gboard-row:nth-child(3) .gboard-key:not(.special) .key-main-text').allTextContents();
+  const t99Row4Count = await page.locator('.gboard-row:nth-child(4) .gboard-key').count();
+  console.log(`Tamil 99 counts -> R1:${t99Row1.length}, R2:${t99Row2.length}, R3:${t99Row3.length}, R4:${t99Row4Count}`);
+  if (t99Row1.length !== 12 || t99Row2.length !== 11 || t99Row3.length !== 8 || t99Row4Count !== 7) {
+    throw new Error(`Tamil 99 row counts mismatch: ${t99Row1.length}/${t99Row2.length}/${t99Row3.length}/${t99Row4Count}`);
+  }
+  if (t99Row1[10] !== 'ச' || t99Row1[11] !== 'ஞ' || t99Row2[9] !== 'ந' || t99Row2[10] !== 'ய' || t99Row3[7] !== 'ழ') {
+    throw new Error('Tamil 99 extended punctuation keycaps mismatch!');
+  }
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['h', 'h']);
+  const t99hh = await page.inputValue('#editor');
+  if (t99hh !== 'க்க') throw new Error(`Tamil 99 h+h expected 'க்க', got '${t99hh}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, [';', 'l']);
+  const t99nt = await page.inputValue('#editor');
+  if (t99nt !== 'ந்த') throw new Error(`Tamil 99 ;+l expected 'ந்த', got '${t99nt}'`);
+  await page.screenshot({ path: path.join(artDir, 'test_tamil99_verified.png') });
+  console.log('✓ Verified Tamil 99 12-11-8-7 layout and nasal-stop/auto-doubling typing!');
 
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');

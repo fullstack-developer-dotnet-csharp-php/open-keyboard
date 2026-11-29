@@ -211,13 +211,9 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
     @Synchronized
     fun findKeySequenceForOutput(output: String, layer: String = "Base"): String? {
         val map = parsedKeymap.layerMappings[layer] ?: parsedKeymap.mappings
-        for ((k, v) in map) {
-            if (v == output) return k
-        }
-        for ((k, v) in parsedKeymap.mappings) {
-            if (v == output) return k
-        }
-        return null
+        val bestInLayer = map.entries.filter { it.value == output }.minByOrNull { it.key.length }?.key
+        if (bestInLayer != null) return bestInLayer
+        return parsedKeymap.mappings.entries.filter { it.value == output }.minByOrNull { it.key.length }?.key
     }
 
     fun hasKeyMapping(keySeq: String, layer: String = "Base"): Boolean {

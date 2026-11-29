@@ -82,7 +82,7 @@ class KeymapRepository(private val context: Context) {
                 }
                 modified = true
             }
-            for (newLayout in listOf("Simple", "SimpleDT")) {
+            for (newLayout in listOf("Simple", "SimpleDT", "Tamil 99")) {
                 if (!list.contains(newLayout)) {
                     list.add(newLayout)
                     modified = true
@@ -93,7 +93,7 @@ class KeymapRepository(private val context: Context) {
             }
             return list
         }
-        val defaults = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
+        val defaults = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT", "Tamil 99")
         saveEnabledOrderedList(defaults)
         return defaults
     }
@@ -156,7 +156,7 @@ class KeymapRepository(private val context: Context) {
     }
 
     fun resetToDefaultKeymaps() {
-        val defaults = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
+        val defaults = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT", "Tamil 99")
         saveEnabledOrderedList(defaults)
         prefs.edit().putString(PREF_ACTIVE_KEYMAP_ID, "English").apply()
     }
@@ -190,8 +190,8 @@ class KeymapRepository(private val context: Context) {
             } catch (_: Exception) {}
         }
 
-        // Sort priority: Tamil 26, Tamil 26DT, Simple, SimpleDT, English first, then custom/rest
-        val priority = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
+        // Sort priority: English, Tamil 26, Tamil 26DT, Simple, SimpleDT, Tamil 99 first, then custom/rest
+        val priority = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT", "Tamil 99")
         return list.sortedWith(compareBy(
             { val idx = priority.indexOf(it.id); if (idx != -1) idx else priority.size },
             { it.displayName }

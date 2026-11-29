@@ -296,6 +296,20 @@
       font-size: 16px;
     }
 
+    .gboard-row.dense .key-main-text {
+      font-size: 14.5px;
+    }
+    .gboard-row.dense .key-hint-badge {
+      font-size: 8px;
+      top: 1px;
+      right: 2px;
+    }
+    .gboard-row.dense .key-third-text {
+      font-size: 8px;
+      top: 1px;
+      left: 2px;
+    }
+
     /* Row 2 Gboard indentation */
     .gboard-row-2-indent {
       width: calc((100% - (10 * 4px)) / 20);
@@ -404,6 +418,20 @@
         const keyboard = getTag("Keyboard", "Custom");
         const author = getTag("Author", "Community");
 
+        const parseRow = (tag, alt) => {
+          const raw = getTag(tag) || getTag(alt);
+          if (!raw) return null;
+          return /\s/.test(raw) ? raw.split(/\s+/).filter(Boolean) : [...raw];
+        };
+        const row1Keys = parseRow("R1", "Row1");
+        const row2Keys = parseRow("R2", "Row2");
+        const row3Keys = parseRow("R3", "Row3");
+        const row4Keys = parseRow("R4", "Row4");
+        const r1Size = parseInt(getTag("R1Size", "0"), 10) || 0;
+        const r2Size = parseInt(getTag("R2Size", "0"), 10) || 0;
+        const r3Size = parseInt(getTag("R3Size", "0"), 10) || 0;
+        const r4Size = parseInt(getTag("R4Size", "0"), 10) || 0;
+
         const mapNodes = xmlDoc.getElementsByTagName("Map");
         const mappings = new Map();
         const singleCharBadges = new Map();
@@ -469,7 +497,7 @@
           }
         }
 
-        return { language, encoding, keyboard, author, mappings, singleCharBadges, longPressMappings };
+        return { language, encoding, keyboard, author, mappings, singleCharBadges, longPressMappings, row1Keys, row2Keys, row3Keys, row4Keys, r1Size, r2Size, r3Size, r4Size };
       }
 
       static hexToKeys(hex) {
@@ -618,6 +646,29 @@
     const row1Chars = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"];
     const row2Chars = ["a", "s", "d", "f", "g", "h", "j", "k", "l"];
     const row3Chars = ["z", "x", "c", "v", "b", "n", "m"];
+    const row4Default = ["SYM", "SMILEY", "LANG", "SPACE", ".", "ENTER"];
+
+    const extRow1Chars = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]"];
+    const extRow2Chars = ["a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'"];
+    const extRow3Chars = ["z", "x", "c", "v", "b", "n", "m", "/", ",", "."];
+    const extRow4Comma = ["SYM", "SMILEY", "LANG", "SPACE", ",", ".", "ENTER"];
+
+    function resolveSimRow(customKeys, sizeOverride, defKeys, extKeys) {
+      if (customKeys && customKeys.length > 0) {
+        return (sizeOverride > 0 && sizeOverride < customKeys.length) ? customKeys.slice(0, sizeOverride) : customKeys;
+      }
+      if (sizeOverride > 0 && sizeOverride !== defKeys.length) {
+        return extKeys.slice(0, Math.min(sizeOverride, extKeys.length));
+      }
+      return defKeys;
+    }
+
+    function resolveSimRow4(customKeys, sizeOverride) {
+      if (customKeys && customKeys.length > 0) {
+        return (sizeOverride > 0 && sizeOverride < customKeys.length) ? customKeys.slice(0, sizeOverride) : customKeys;
+      }
+      return (sizeOverride >= 7) ? extRow4Comma : row4Default;
+    }
 
     const symRow1 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
     const symRow2 = ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"];
@@ -632,7 +683,7 @@
       if (!maps) return;
       const keys = Object.keys(maps);
       keys.sort((a, b) => {
-        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml", "Simple.xml", "SimpleDT.xml"];
+        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml", "Simple.xml", "SimpleDT.xml", "Tamil 99.xml"];
         const idxA = order.indexOf(a);
         const idxB = order.indexOf(b);
         if (idxA !== -1 && idxB !== -1) return idxA - idxB;
@@ -669,31 +720,60 @@
     function renderGboard() {
       keyboardBody.innerHTML = "";
 
+      const r1 = isEmoji ? emojiRow1 : (isSymbols ? symRow1 : resolveSimRow(currentParsed?.row1Keys, currentParsed?.r1Size || 0, row1Chars, extRow1Chars));
+      const r2 = isEmoji ? emojiRow2 : (isSymbols ? symRow2 : resolveSimRow(currentParsed?.row2Keys, currentParsed?.r2Size || 0, row2Chars, extRow2Chars));
+      const r3 = isEmoji ? emojiRow3 : (isSymbols ? symRow3 : resolveSimRow(currentParsed?.row3Keys, currentParsed?.r3Size || 0, row3Chars, extRow3Chars));
+      const r4 = (isEmoji || isSymbols) ? row4Default : resolveSimRow4(currentParsed?.row4Keys, currentParsed?.r4Size || 0);
+
+      const r1Cols = (!isEmoji && !isSymbols && (currentParsed?.r1Size || 0) > 0) ? Math.max(currentParsed.r1Size, r1.length) : r1.length;
+      const r2Cols = (!isEmoji && !isSymbols && (currentParsed?.r2Size || 0) > 0) ? Math.max(currentParsed.r2Size, r2.length) : r2.length;
+      const r3Cols = (!isEmoji && !isSymbols && (currentParsed?.r3Size || 0) > 0) ? Math.max(currentParsed.r3Size, r3.length) : r3.length;
+      const baseCols = Math.max(r1Cols, r2Cols, r3Cols + 2, 10);
+      const denseClass = baseCols > 10 ? " dense" : "";
+
       // Row 1
       const r1Div = document.createElement("div");
-      r1Div.className = "gboard-row";
-      const r1 = isEmoji ? emojiRow1 : (isSymbols ? symRow1 : row1Chars);
+      r1Div.className = "gboard-row" + denseClass;
+      if (r1.length < baseCols) {
+        const sL = document.createElement("div");
+        sL.className = "gboard-spacer";
+        sL.style.flex = String((baseCols - r1.length) / 2);
+        r1Div.appendChild(sL);
+      }
       r1.forEach(ch => r1Div.appendChild(createKey(ch)));
+      if (r1.length < baseCols) {
+        const sR = document.createElement("div");
+        sR.className = "gboard-spacer";
+        sR.style.flex = String((baseCols - r1.length) / 2);
+        r1Div.appendChild(sR);
+      }
       keyboardBody.appendChild(r1Div);
 
-      // Row 2 (Indented with half key width on both sides - Gboard style!)
+      // Row 2
       const r2Div = document.createElement("div");
-      r2Div.className = "gboard-row";
-      const spacerLeft = document.createElement("div");
-      spacerLeft.className = "gboard-spacer";
-      r2Div.appendChild(spacerLeft);
+      r2Div.className = "gboard-row" + denseClass;
+      const r2Stagger = Math.max(0, (baseCols - r2.length) / 2);
+      if (r2Stagger > 0) {
+        const spacerLeft = document.createElement("div");
+        spacerLeft.className = "gboard-spacer";
+        spacerLeft.style.flex = String(r2Stagger);
+        r2Div.appendChild(spacerLeft);
+      }
 
-      const r2 = isEmoji ? emojiRow2 : (isSymbols ? symRow2 : row2Chars);
       r2.forEach(ch => r2Div.appendChild(createKey(ch)));
 
-      const spacerRight = document.createElement("div");
-      spacerRight.className = "gboard-spacer";
-      r2Div.appendChild(spacerRight);
+      if (r2Stagger > 0) {
+        const spacerRight = document.createElement("div");
+        spacerRight.className = "gboard-spacer";
+        spacerRight.style.flex = String(r2Stagger);
+        r2Div.appendChild(spacerRight);
+      }
       keyboardBody.appendChild(r2Div);
 
-      // Row 3 (Shift/ABC, 7 keys, Backspace)
+      // Row 3 (Shift/ABC, center keys, Backspace)
       const r3Div = document.createElement("div");
-      r3Div.className = "gboard-row";
+      r3Div.className = "gboard-row" + denseClass;
+      const r3WingFlex = Math.max(1.2, (baseCols - r3.length) / 2);
 
       // Shift / ABC
       const shiftKey = document.createElement("div");
@@ -759,18 +839,21 @@
         }
         renderGboard(); 
       };
+      shiftKey.style.flex = String(r3WingFlex);
+      shiftKey.style.maxWidth = "none";
       shiftKey.onmousedown = onShiftDown;
       shiftKey.onmouseup = onShiftUp;
       shiftKey.ontouchstart = onShiftDown;
       shiftKey.ontouchend = onShiftUp;
       r3Div.appendChild(shiftKey);
 
-      const r3 = isEmoji ? emojiRow3 : (isSymbols ? symRow3 : row3Chars);
       r3.forEach(ch => r3Div.appendChild(createKey(ch)));
 
       // Del
       const delKey = document.createElement("div");
       delKey.className = "gboard-key special del";
+      delKey.style.flex = String(r3WingFlex);
+      delKey.style.maxWidth = "none";
       delKey.textContent = "⌫";
       let delTimer = null;
       let delInterval = null;
@@ -804,63 +887,76 @@
 
       keyboardBody.appendChild(r3Div);
 
-      // Row 4 (?123, Smiley 😊, Space, Period, Enter)
+      // Row 4 (Dynamic R4 / R4Size overrides)
       const r4Div = document.createElement("div");
-      r4Div.className = "gboard-row";
+      r4Div.className = "gboard-row" + denseClass;
+      const r4NonSpaceFlex = r4.reduce((acc, tok) => {
+        const up = tok.toUpperCase();
+        if (up === "SPACE") return acc;
+        if (up === "SYM" || up === "ENTER") return acc + 1.45;
+        if (up === "SMILEY" || up === "LANG") return acc + 0.92;
+        return acc + 1.0;
+      }, 0);
+      const r4SpaceFlex = Math.max(2.2, baseCols - r4NonSpaceFlex);
 
-      // 1. ?123 / ABC
-      const symKey = document.createElement("div");
-      symKey.className = "gboard-key special";
-      symKey.textContent = isSymbols ? "ABC" : "?123";
-      symKey.onclick = () => { 
-        if (isEmoji) isEmoji = false;
-        isSymbols = !isSymbols; 
-        renderGboard(); 
-      };
-      r4Div.appendChild(symKey);
-
-      // 2. Smiley 😊 button
-      const smileyKey = document.createElement("div");
-      smileyKey.className = "gboard-key special compact" + (isEmoji ? " active" : "");
-      smileyKey.textContent = isEmoji ? "ABC" : "😊";
-      smileyKey.onclick = () => {
-        if (isSymbols) isSymbols = false;
-        isEmoji = !isEmoji;
-        renderGboard();
-      };
-      r4Div.appendChild(smileyKey);
-
-      // 3. Keyboard Selection 🔄 button (Next to Smilys!)
-      const langKey = document.createElement("div");
-      langKey.className = "gboard-key special compact";
-      langKey.textContent = "🔄";
-      langKey.title = "Switch Keyboard Layout";
-      langKey.onclick = (e) => {
-        e.stopPropagation();
-        toggleLayoutDropdown();
-      };
-      r4Div.appendChild(langKey);
-
-      // 4. Space
-      const spaceKey = document.createElement("div");
-      spaceKey.className = "gboard-key space";
-      const displayLayout = isEmoji ? "Emojis 😊" :
-        (isEnglish ? (isCapsLock ? "English (CAPS LOCK)" : (shiftMode === 'CAPS_ENGLISH' ? "English (CAPS)" : "English")) :
-        (shiftMode === 'CAPS_ENGLISH' ? "English (CAPS)" :
-        (shiftMode === 'SMALL_ENGLISH' ? "English (★)" : currentParsed.keyboard)));
-      spaceKey.textContent = displayLayout;
-      spaceKey.onclick = () => applyChar(" ");
-      r4Div.appendChild(spaceKey);
-
-      // Period
-      r4Div.appendChild(createKey("."));
-
-      // Enter
-      const enterKey = document.createElement("div");
-      enterKey.className = "gboard-key enter";
-      enterKey.textContent = "⏎";
-      enterKey.onclick = () => applyChar("\n");
-      r4Div.appendChild(enterKey);
+      r4.forEach(tok => {
+        const up = tok.toUpperCase();
+        if (up === "SYM") {
+          const symKey = document.createElement("div");
+          symKey.className = "gboard-key special";
+          symKey.style.flex = "1.45";
+          symKey.textContent = isSymbols ? "ABC" : "?123";
+          symKey.onclick = () => {
+            if (isEmoji) isEmoji = false;
+            isSymbols = !isSymbols;
+            renderGboard();
+          };
+          r4Div.appendChild(symKey);
+        } else if (up === "SMILEY") {
+          const smileyKey = document.createElement("div");
+          smileyKey.className = "gboard-key special compact" + (isEmoji ? " active" : "");
+          smileyKey.style.flex = "0.92";
+          smileyKey.textContent = isEmoji ? "ABC" : "😊";
+          smileyKey.onclick = () => {
+            if (isSymbols) isSymbols = false;
+            isEmoji = !isEmoji;
+            renderGboard();
+          };
+          r4Div.appendChild(smileyKey);
+        } else if (up === "LANG") {
+          const langKey = document.createElement("div");
+          langKey.className = "gboard-key special compact";
+          langKey.style.flex = "0.92";
+          langKey.textContent = "🔄";
+          langKey.title = "Switch Keyboard Layout";
+          langKey.onclick = (e) => {
+            e.stopPropagation();
+            toggleLayoutDropdown();
+          };
+          r4Div.appendChild(langKey);
+        } else if (up === "SPACE") {
+          const spaceKey = document.createElement("div");
+          spaceKey.className = "gboard-key space";
+          spaceKey.style.flex = String(r4SpaceFlex);
+          spaceKey.style.maxWidth = "none";
+          const displayLayout = isEmoji ? "Emojis 😊" :
+            (isEnglish ? (isCapsLock ? "English (CAPS LOCK)" : (shiftMode === 'CAPS_ENGLISH' ? "English (CAPS)" : "English")) :
+            (shiftMode === 'CAPS_ENGLISH' ? "English (CAPS)" :
+            (shiftMode === 'SMALL_ENGLISH' ? "English (★)" : currentParsed.keyboard)));
+          spaceKey.textContent = displayLayout;
+          spaceKey.onclick = () => applyChar(" ");
+          r4Div.appendChild(spaceKey);
+        } else if (up === "ENTER") {
+          const enterKey = document.createElement("div");
+          enterKey.className = "gboard-key enter";
+          enterKey.style.flex = "1.45";
+          enterKey.textContent = "⏎";
+          enterKey.onclick = () => applyChar("\n");
+          r4Div.appendChild(enterKey);
+        } else {
+          r4Div.appendChild(createKey(tok));
+        }
+      });
 
       keyboardBody.appendChild(r4Div);
     }
@@ -986,16 +1082,22 @@
       }
       if (!engine) return;
 
-      // If ch is a long-press multi-char or Sanskrit output with a known sequence:
+      // If ch is a long-press multi-char or Sanskrit output with a known sequence (pick shortest stem):
       if (engine && currentParsed && currentParsed.mappings && (ch.length > 1 || ch.charCodeAt(0) > 127)) {
+        let bestSeq = null;
         for (const [k, v] of currentParsed.mappings.entries()) {
           if (v === ch && k.length > 1) {
-            insertText(0, ch);
-            engine.buffer = k;
-            engine.lastOutput = ch;
-            if (lblBuffer) lblBuffer.textContent = `[${k}]`;
-            return;
+            if (bestSeq === null || k.length < bestSeq.length) {
+              bestSeq = k;
+            }
           }
+        }
+        if (bestSeq !== null) {
+          insertText(0, ch);
+          engine.buffer = bestSeq;
+          engine.lastOutput = ch;
+          if (lblBuffer) lblBuffer.textContent = `[${bestSeq}]`;
+          return;
         }
       }
 
@@ -1044,7 +1146,7 @@
       dd.innerHTML = "";
       const keys = Object.keys(window.BUNDLED_KEYMAPS);
       keys.sort((a, b) => {
-        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml", "Simple.xml", "SimpleDT.xml"];
+        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml", "Simple.xml", "SimpleDT.xml", "Tamil 99.xml"];
         const idxA = order.indexOf(a);
         const idxB = order.indexOf(b);
         if (idxA !== -1 && idxB !== -1) return idxA - idxB;

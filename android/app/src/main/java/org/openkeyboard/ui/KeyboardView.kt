@@ -322,6 +322,37 @@ class KeyboardView @JvmOverloads constructor(
     private val qwertyRow1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
     private val qwertyRow2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l")
     private val qwertyRow3 = listOf("z", "x", "c", "v", "b", "n", "m")
+    private val defaultRow4 = listOf("SYM", "SMILEY", "LANG", "SPACE", ".", "ENTER")
+
+    private val extendedRow1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]")
+    private val extendedRow2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'")
+    private val extendedRow3 = listOf("z", "x", "c", "v", "b", "n", "m", "/", ",", ".")
+    private val extendedRow4 = listOf("SYM", "SMILEY", "LANG", "SPACE", ",", ".", "ENTER")
+
+    private var activeGridCols = 10
+
+    private fun resolveRowKeys(
+        customKeys: List<String>?,
+        sizeOverride: Int,
+        defaultKeys: List<String>,
+        extendedKeys: List<String>
+    ): List<String> {
+        if (!customKeys.isNullOrEmpty()) {
+            return if (sizeOverride in 1 until customKeys.size) customKeys.take(sizeOverride) else customKeys
+        }
+        if (sizeOverride > 0 && sizeOverride != defaultKeys.size) {
+            return extendedKeys.take(sizeOverride.coerceAtMost(extendedKeys.size))
+        }
+        return defaultKeys
+    }
+
+    private fun resolveRow4Keys(customKeys: List<String>?, sizeOverride: Int): List<String> {
+        if (!customKeys.isNullOrEmpty()) {
+            return if (sizeOverride in 1 until customKeys.size) customKeys.take(sizeOverride) else customKeys
+        }
+        if (sizeOverride >= 7) return extendedRow4
+        return defaultRow4
+    }
 
     private val symbolRow1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
     private val symbolRow2 = listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
@@ -500,29 +531,51 @@ class KeyboardView @JvmOverloads constructor(
             }
         }
 
-        // Row 1 (10 keys)
+        val info = engine?.parsedKeymap?.info
+
+        // Row 1..4 keys resolved from XML header overrides (R1..R4, R1Size..R4Size) or default 10-9-7-6 layout
         val r1 = when {
             isEmoji -> emojiRow1
             isSymbols -> symbolRow1
-            else -> qwertyRow1
+            else -> resolveRowKeys(info?.row1Keys, info?.r1Size ?: 0, qwertyRow1, extendedRow1)
         }
-        val keyW = (totalW - 2 * hMargin - (r1.size - 1) * hMargin) / r1.size.toFloat()
+        val r2 = when {
+            isEmoji -> emojiRow2
+            isSymbols -> symbolRow2
+            else -> resolveRowKeys(info?.row2Keys, info?.r2Size ?: 0, qwertyRow2, extendedRow2)
+        }
+        val r3 = when {
+            isEmoji -> emojiRow3
+            isSymbols -> symbolRow3
+            else -> resolveRowKeys(info?.row3Keys, info?.r3Size ?: 0, qwertyRow3, extendedRow3)
+        }
+        val r4 = when {
+            isEmoji || isSymbols -> defaultRow4
+            else -> resolveRow4Keys(info?.row4Keys, info?.r4Size ?: 0)
+        }
+
+        val r1Cols = if (!isEmoji && !isSymbols && (info?.r1Size ?: 0) > 0) maxOf(info!!.r1Size, r1.size) else r1.size
+        val r2Cols = if (!isEmoji && !isSymbols && (info?.r2Size ?: 0) > 0) maxOf(info!!.r2Size, r2.size) else r2.size
+        val r3Cols = if (!isEmoji && !isSymbols && (info?.r3Size ?: 0) > 0) maxOf(info!!.r3Size, r3.size) else r3.size
+        activeGridCols = maxOf(r1Cols, r2Cols, r3Cols + 2, 10)
+
+        val keyW = (totalW - (activeGridCols + 1) * hMargin) / activeGridCols.toFloat()
+
+        // Row 1
+        val r1TotalW = r1.size * keyW + (r1.size - 1).coerceAtLeast(0) * hMargin
+        val r1Indent = ((totalW - r1TotalW) / 2f).coerceAtLeast(hMargin)
         val y1Top = headerH + vMargin
         val y1Bottom = y1Top + rowH
         for (i in r1.indices) {
             val key = r1[i]
-            val xLeft = hMargin + i * (keyW + hMargin)
+            val xLeft = r1Indent + i * (keyW + hMargin)
             val code = if (!isEmoji && !isSymbols && shiftMode == ShiftMode.CAPS_ENGLISH) key.uppercase() else key
             keyRects.add(KeyRect(RectF(xLeft, y1Top, xLeft + keyW, y1Bottom), code, code))
         }
 
-        // Row 2 (9 keys) - Indented with 0.5 * (keyW + hMargin) on both sides - exact Gboard alignment!
-        val r2 = when {
-            isEmoji -> emojiRow2
-            isSymbols -> symbolRow2
-            else -> qwertyRow2
-        }
-        val r2Indent = (totalW - (r2.size * keyW + (r2.size - 1) * hMargin)) / 2f
+        // Row 2 - Automatically centered stagger matching activeGridCols!
+        val r2TotalW = r2.size * keyW + (r2.size - 1).coerceAtLeast(0) * hMargin
+        val r2Indent = ((totalW - r2TotalW) / 2f).coerceAtLeast(hMargin)
         val y2Top = y1Bottom + vMargin
         val y2Bottom = y2Top + rowH
         for (i in r2.indices) {
@@ -532,19 +585,15 @@ class KeyboardView @JvmOverloads constructor(
             keyRects.add(KeyRect(RectF(xLeft, y2Top, xLeft + keyW, y2Bottom), code, code))
         }
 
-        // Row 3: Shift/ABC (left), 7 center keys (exact keyW matching Rows 1 & 2!), Backspace (right)
-        val r3 = when {
-            isEmoji -> emojiRow3
-            isSymbols -> symbolRow3
-            else -> qwertyRow3
-        }
+        // Row 3: Shift/ABC (left), center keys, Backspace (right)
         val y3Top = y2Bottom + vMargin
         val y3Bottom = y3Top + rowH
-
-        // In Gboard, center keys (z..m) have the exact same width as all other letter keys (keyW).
-        // Shift and Backspace take the equal remaining outer spaces on left and right.
-        val shiftW = (totalW - (r3.size * keyW + (r3.size - 1) * hMargin) - 4 * hMargin) / 2f
-        val delW = shiftW
+        val minWingW = keyW * 1.15f
+        val maxCenterAvail = (totalW - 4 * hMargin - 2 * minWingW).coerceAtLeast(keyW * 4f)
+        val r3KeyW = if (r3.isNotEmpty() && (r3.size * keyW + (r3.size - 1) * hMargin) > maxCenterAvail) {
+            (maxCenterAvail - (r3.size - 1) * hMargin) / r3.size.toFloat()
+        } else keyW
+        val shiftW = ((totalW - (r3.size * r3KeyW + (r3.size - 1).coerceAtLeast(0) * hMargin) - 4 * hMargin) / 2f).coerceAtLeast(minWingW)
 
         // Shift / ABC key
         val shiftKeyRect = RectF(hMargin, y3Top, hMargin + shiftW, y3Bottom)
@@ -567,53 +616,23 @@ class KeyboardView @JvmOverloads constructor(
             keyRects.add(KeyRect(shiftKeyRect, "SHIFT", shiftLabel, KeyType.SHIFT))
         }
 
-        // 7 Center keys
+        // Row 3 Center keys
         var currentX = hMargin + shiftW + hMargin
         for (i in r3.indices) {
             val key = r3[i]
             val code = if (!isEmoji && !isSymbols && shiftMode == ShiftMode.CAPS_ENGLISH) key.uppercase() else key
-            keyRects.add(KeyRect(RectF(currentX, y3Top, currentX + keyW, y3Bottom), code, code))
-            currentX += keyW + hMargin
+            keyRects.add(KeyRect(RectF(currentX, y3Top, currentX + r3KeyW, y3Bottom), code, code))
+            currentX += r3KeyW + hMargin
         }
 
         // Backspace
         val delKeyRect = RectF(currentX, y3Top, totalW - hMargin, y3Bottom)
         keyRects.add(KeyRect(delKeyRect, "DEL", "\u232B", KeyType.DEL))
 
-        // Row 4 (Bottom Bar): ?123, Smiley 😊, Keyboard 🔄 (Sync symbol, next to smilys!), Space, Period, Enter/Search
+        // Row 4 (Configurable bottom bar via R4 / R4Size tokens)
         val y4Top = y3Bottom + vMargin
         val y4Bottom = y4Top + rowH
-        val symW = shiftW
-        val smileyW = keyW * 0.92f
-        val langW = keyW * 0.92f
-        val dotW = keyW
-        val enterW = delW
-        val spaceW = totalW - 2 * hMargin - (symW + smileyW + langW + dotW + enterW) - 5 * hMargin
-
-        var x4 = hMargin
-        // 1. ?123 / ABC
-        keyRects.add(KeyRect(RectF(x4, y4Top, x4 + symW, y4Bottom), "SYM", if (isSymbols || isEmoji) "ABC" else "?123", KeyType.SYM))
-        x4 += symW + hMargin
-
-        // 2. Smiley 😊 button
-        val smileyLabel = if (isEmoji) "ABC" else "\uD83D\uDE0A" // 😊
-        keyRects.add(KeyRect(RectF(x4, y4Top, x4 + smileyW, y4Bottom), "SMILEY", smileyLabel, KeyType.SMILEY))
-        x4 += smileyW + hMargin
-
-        // 3. Keyboard Selection Dropdown button 🔄 (Sync symbol next to Smilys!)
-        langKeyRect.set(x4, y4Top, x4 + langW, y4Bottom)
-        keyRects.add(KeyRect(RectF(x4, y4Top, x4 + langW, y4Bottom), "LANG", "\uD83D\uDD04", KeyType.LANG))
-        x4 += langW + hMargin
-
-        // 4. Spacebar
-        keyRects.add(KeyRect(RectF(x4, y4Top, x4 + spaceW, y4Bottom), "SPACE", "space", KeyType.SPACE))
-        x4 += spaceW + hMargin
-
-        // 5. Period
-        keyRects.add(KeyRect(RectF(x4, y4Top, x4 + dotW, y4Bottom), ".", ".", KeyType.NORMAL))
-        x4 += dotW + hMargin
-
-        // 6. Enter / Search
+        val baseWingW = shiftW.coerceAtMost(keyW * 1.6f)
         val enterLabel = when (actionKeyType) {
             ActionKeyType.SEARCH -> "\uD83D\uDD0D"
             ActionKeyType.GO -> "Go"
@@ -622,7 +641,44 @@ class KeyboardView @JvmOverloads constructor(
             ActionKeyType.DONE -> "\u2713"
             ActionKeyType.ENTER -> "\u21B5"
         }
-        keyRects.add(KeyRect(RectF(x4, y4Top, totalW - hMargin, y4Bottom), "ENTER", enterLabel, KeyType.ENTER))
+
+        val fixedWidths = r4.map { tok ->
+            when (tok.uppercase()) {
+                "SPACE" -> 0f
+                "SYM" -> baseWingW
+                "ENTER" -> baseWingW
+                "SMILEY", "LANG" -> keyW * 0.92f
+                "SHIFT", "DEL" -> baseWingW
+                else -> keyW
+            }
+        }
+        val fixedSum = fixedWidths.sum() + (r4.size + 1) * hMargin
+        val spaceCount = r4.count { it.equals("SPACE", ignoreCase = true) }.coerceAtLeast(1)
+        val rawSpaceW = (totalW - fixedSum) / spaceCount.toFloat()
+        val r4Scale = if (rawSpaceW < keyW * 2.2f && fixedWidths.sum() > 0f) {
+            ((totalW - (r4.size + 1) * hMargin - keyW * 2.2f * spaceCount) / fixedWidths.sum()).coerceIn(0.65f, 1.0f)
+        } else 1.0f
+        val actualFixedSum = fixedWidths.sum() * r4Scale + (r4.size + 1) * hMargin
+        val actualSpaceW = ((totalW - actualFixedSum) / spaceCount.toFloat()).coerceAtLeast(keyW * 1.5f)
+
+        var x4 = hMargin
+        langKeyRect.setEmpty()
+        r4.forEachIndexed { idx, tok ->
+            val w = if (tok.equals("SPACE", ignoreCase = true)) actualSpaceW else fixedWidths[idx] * r4Scale
+            val rect = if (idx == r4.lastIndex) RectF(x4, y4Top, totalW - hMargin, y4Bottom) else RectF(x4, y4Top, x4 + w, y4Bottom)
+            when (tok.uppercase()) {
+                "SYM" -> keyRects.add(KeyRect(rect, "SYM", if (isSymbols || isEmoji) "ABC" else "?123", KeyType.SYM))
+                "SMILEY" -> keyRects.add(KeyRect(rect, "SMILEY", if (isEmoji) "ABC" else "\uD83D\uDE0A", KeyType.SMILEY))
+                "LANG" -> {
+                    langKeyRect.set(rect)
+                    keyRects.add(KeyRect(rect, "LANG", "\uD83D\uDD04", KeyType.LANG))
+                }
+                "SPACE" -> keyRects.add(KeyRect(rect, "SPACE", "space", KeyType.SPACE))
+                "ENTER" -> keyRects.add(KeyRect(rect, "ENTER", enterLabel, KeyType.ENTER))
+                else -> keyRects.add(KeyRect(rect, tok, tok, KeyType.NORMAL))
+            }
+            x4 += w + hMargin
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -764,7 +820,8 @@ class KeyboardView @JvmOverloads constructor(
                     canvas.drawText(k.label, k.rect.centerX(), y, tPaint)
                 }
                 KeyType.NORMAL -> {
-                    val fontSize = if (isEmoji) dp(20f) else dp(17.5f)
+                    val denseScale = if (!isEmoji && !isSymbols && activeGridCols > 10) (10f / activeGridCols).coerceIn(0.82f, 1.0f) else 1.0f
+                    val fontSize = (if (isEmoji) dp(20f) else dp(17.5f)) * denseScale
                     textPaint.textSize = fontSize
 
                     val isBaseMode = (shiftMode == ShiftMode.BASE)
@@ -818,7 +875,7 @@ class KeyboardView @JvmOverloads constructor(
             if (pk.type == KeyType.NORMAL && pk.code.length == 1 && !isEmoji && !isDropdownOpen) {
                 val popW = pk.rect.width() * 1.25f
                 val popH = pk.rect.height() * 1.35f
-                val popLeft = pk.rect.centerX() - popW / 2f
+                val popLeft = (pk.rect.centerX() - popW / 2f).coerceIn(dp(4f), (width - popW - dp(4f)).coerceAtLeast(dp(4f)))
                 val popRight = popLeft + popW
                 val popBottom = pk.rect.top - dp(2f)
                 val popTop = popBottom - popH

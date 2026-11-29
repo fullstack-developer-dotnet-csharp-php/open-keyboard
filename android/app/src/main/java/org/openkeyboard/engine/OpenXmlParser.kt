@@ -42,6 +42,14 @@ object OpenXmlParser {
         var description = ""
         var shiftCycleList: MutableList<String> = mutableListOf("Base", "CapsEnglish", "SmallEnglish")
         var smallShiftSymbol = "★"
+        var row1Keys: List<String>? = null
+        var row2Keys: List<String>? = null
+        var row3Keys: List<String>? = null
+        var row4Keys: List<String>? = null
+        var r1Size = 0
+        var r2Size = 0
+        var r3Size = 0
+        var r4Size = 0
 
         val mappings = HashMap<String, String>()
         val singleCharBadges = HashMap<String, String>()
@@ -97,6 +105,14 @@ object OpenXmlParser {
                                     shiftCycleList = parts.toMutableList()
                                 }
                             }
+                            "R1", "Row1" -> row1Keys = parseRowKeys(text)
+                            "R2", "Row2" -> row2Keys = parseRowKeys(text)
+                            "R3", "Row3" -> row3Keys = parseRowKeys(text)
+                            "R4", "Row4" -> row4Keys = parseRowKeys(text)
+                            "R1Size" -> r1Size = text.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            "R2Size" -> r2Size = text.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            "R3Size" -> r3Size = text.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            "R4Size" -> r4Size = text.toIntOrNull()?.coerceAtLeast(0) ?: 0
                             "Character" -> currentCharacterHex = text
                             "Display" -> currentDisplayHex = text
                             "Keys" -> currentKeysHex = text
@@ -230,10 +246,28 @@ object OpenXmlParser {
             isBuiltIn = isBuiltIn,
             ruleCount = totalRules,
             shiftCycle = shiftCycleList,
-            smallShiftSymbol = smallShiftSymbol
+            smallShiftSymbol = smallShiftSymbol,
+            row1Keys = row1Keys,
+            row2Keys = row2Keys,
+            row3Keys = row3Keys,
+            row4Keys = row4Keys,
+            r1Size = r1Size,
+            r2Size = r2Size,
+            r3Size = r3Size,
+            r4Size = r4Size
         )
 
         return ParsedKeymap(info, mappings, singleCharBadges, layerMappings, layerBadges, longPressMappings, longPressBadges)
+    }
+
+    private fun parseRowKeys(raw: String): List<String> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return if (trimmed.any { it.isWhitespace() }) {
+            trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        } else {
+            trimmed.map { it.toString() }
+        }
     }
 
     fun hexToKeyString(hex: String): String {

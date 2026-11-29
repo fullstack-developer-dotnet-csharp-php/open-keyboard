@@ -8,6 +8,14 @@
 		<Author>SIVA</Author>
 		<Description>SIVA 26-Key layout - Dot Typing (G for Pulli / Dot)</Description>
 		<ShiftCycle>Tamil,CapsEnglish,SmallEnglish</ShiftCycle>
+		<R1>q w e r t y u i o p</R1>
+		<R1Size>10</R1Size>
+		<R2>a s d f g h j k l</R2>
+		<R2Size>9</R2Size>
+		<R3>z x c v b n m</R3>
+		<R3Size>7</R3Size>
+		<R4>SYM SMILEY LANG SPACE . ENTER</R4>
+		<R4Size>6</R4Size>
 	</Header>
 <Data>
 <Map><Display>0BA4</Display><Character>0BA4</Character><Keys>61</Keys></Map>
