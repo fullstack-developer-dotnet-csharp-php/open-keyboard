@@ -580,6 +580,31 @@ async function typeKeySequence(page, keys) {
   console.log('✓ Verified SimpleDT Layout keycaps and typing!');
   await page.screenshot({ path: path.join(artDir, 'test_simpledt_verified.png') });
 
+  // 10. Verifying Keyboard Selection Dropdown is Scrollable
+  console.log('\n10. Verifying: Keyboard Selection dropdown is scrollable');
+  await langKey.click();
+  await page.waitForTimeout(150);
+  const ddMetrics = await page.evaluate(() => {
+    const dd = document.getElementById('layoutDropdown');
+    const style = window.getComputedStyle(dd);
+    dd.scrollTop = 120;
+    return {
+      overflowY: style.overflowY,
+      scrollHeight: dd.scrollHeight,
+      clientHeight: dd.clientHeight,
+      scrollTop: dd.scrollTop
+    };
+  });
+  console.log('Dropdown scroll metrics:', ddMetrics);
+  if (ddMetrics.overflowY !== 'auto' && ddMetrics.overflowY !== 'scroll') {
+    throw new Error(`Expected scrollable overflowY, got '${ddMetrics.overflowY}'`);
+  }
+  if (ddMetrics.scrollHeight <= ddMetrics.clientHeight || ddMetrics.scrollTop <= 0) {
+    throw new Error(`Expected dropdown to scroll vertically, got ${JSON.stringify(ddMetrics)}`);
+  }
+  await page.screenshot({ path: path.join(artDir, 'test_dropdown_scrollable.png') });
+  console.log('✓ Verified Keyboard Selection dropdown scrolls cleanly!');
+
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');
 })();

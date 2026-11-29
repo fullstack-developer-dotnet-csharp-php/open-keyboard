@@ -88,6 +88,12 @@ class KeyboardView @JvmOverloads constructor(
     private var pressedDropdownIndex = -1
     private val dropdownMenuRect = RectF()
     private val langKeyRect = RectF()
+    private var dropdownScrollOffset = 0f
+    private var dropdownMaxScroll = 0f
+    private var dropdownDownX = 0f
+    private var dropdownDownY = 0f
+    private var dropdownLastY = 0f
+    private var isDropdownDragging = false
 
     // Shift Modes:
     // English layout: Standard Shift toggle (BASE = lowercase a-z, CAPS_ENGLISH = uppercase A-Z)
@@ -155,6 +161,11 @@ class KeyboardView @JvmOverloads constructor(
     }
     private val dropdownDividerPaint = Paint().apply {
         color = Color.parseColor("#38363F")
+    }
+    private val dropdownScrollBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#8E918F")
+        alpha = 160
+        style = Paint.Style.FILL
     }
     private val scrimPaint = Paint().apply { color = Color.parseColor("#77000000") }
 
@@ -403,15 +414,58 @@ class KeyboardView @JvmOverloads constructor(
 
     private fun computeDropdownMenuRect() {
         val itemH = dp(36f)
-        val totalItems = (enabledKeymaps.size + 3).coerceAtLeast(1)
+        val dividerH = dp(6f)
+        val padV = dp(6f)
+        val totalContentH = padV * 2 + enabledKeymaps.size * itemH + dividerH + 3 * itemH
         val headerOffset = if (isSuggestionsEnabled) dp(HEADER_HEIGHT_DP) else 0f
-        val menuH = (totalItems * itemH + dp(12f)).coerceAtMost(height - headerOffset - dp(8f))
+        val topLimit = headerOffset + dp(4f)
+        val bottom = (langKeyRect.top - dp(4f)).coerceAtLeast(topLimit + dp(80f))
+        val maxAvailH = (bottom - topLimit).coerceAtLeast(dp(80f))
+        val menuH = totalContentH.coerceAtMost(maxAvailH)
         val menuW = dp(235f).coerceAtMost(width - dp(16f))
         val left = langKeyRect.left.coerceAtMost(width - menuW - dp(8f)).coerceAtLeast(dp(8f))
-        val topLimit = if (isSuggestionsEnabled) dp(HEADER_HEIGHT_DP) + dp(4f) else dp(4f)
-        val top = (langKeyRect.top - dp(6f) - menuH).coerceAtLeast(topLimit)
-        val bottom = langKeyRect.top - dp(4f)
+        val top = (bottom - menuH).coerceAtLeast(topLimit)
         dropdownMenuRect.set(left, top, left + menuW, bottom)
+        dropdownMaxScroll = (totalContentH - dropdownMenuRect.height()).coerceAtLeast(0f)
+        dropdownScrollOffset = dropdownScrollOffset.coerceIn(0f, dropdownMaxScroll)
+    }
+
+    private fun scrollActiveDropdownItemIntoView() {
+        val activeIdx = enabledKeymaps.indexOfFirst { it.isActive }
+        if (activeIdx < 0 || dropdownMaxScroll <= 0f) {
+            dropdownScrollOffset = 0f
+            return
+        }
+        val itemH = dp(36f)
+        val padV = dp(6f)
+        val itemTop = padV + activeIdx * itemH
+        val itemBottom = itemTop + itemH
+        val viewH = dropdownMenuRect.height()
+        if (itemBottom > viewH - padV) {
+            dropdownScrollOffset = (itemBottom - viewH + padV).coerceIn(0f, dropdownMaxScroll)
+        } else {
+            dropdownScrollOffset = 0f
+        }
+    }
+
+    private fun getDropdownItemAtY(screenY: Float): Int {
+        val itemH = dp(36f)
+        val dividerH = dp(6f)
+        val padV = dp(6f)
+        val contentY = screenY - (dropdownMenuRect.top + padV) + dropdownScrollOffset
+        if (contentY < 0f) return -1
+        val keymapSectionH = enabledKeymaps.size * itemH
+        if (contentY < keymapSectionH) {
+            return (contentY / itemH).toInt().coerceIn(0, (enabledKeymaps.size - 1).coerceAtLeast(0))
+        }
+        val footerStart = keymapSectionH + dividerH
+        if (contentY >= footerStart) {
+            val footerIdx = ((contentY - footerStart) / itemH).toInt()
+            if (footerIdx in 0..2) {
+                return enabledKeymaps.size + footerIdx
+            }
+        }
+        return -1
     }
 
     private fun computeKeyLayout() {
@@ -808,70 +862,112 @@ class KeyboardView @JvmOverloads constructor(
         dropdownBorderPaint.strokeWidth = dp(1.2f)
         canvas.drawRoundRect(dropdownMenuRect, menuRadius, menuRadius, dropdownBorderPaint)
 
-        val itemH = dp(38f)
-        var yTop = dropdownMenuRect.top + dp(4f)
+        val itemH = dp(36f)
+        val dividerH = dp(6f)
+        val padV = dp(6f)
+        val rightPad = if (dropdownMaxScroll > 0f) dp(10f) else dp(4f)
 
         dropdownTextPaint.textSize = dp(13f)
         dropdownActiveTextPaint.textSize = dp(13f)
         dropdownSubTextPaint.textSize = dp(12f)
 
+        canvas.save()
+        canvas.clipRect(
+            dropdownMenuRect.left + dp(2f),
+            dropdownMenuRect.top + dp(2f),
+            dropdownMenuRect.right - dp(2f),
+            dropdownMenuRect.bottom - dp(2f)
+        )
+
+        var yTop = dropdownMenuRect.top + padV - dropdownScrollOffset
+
         for (i in enabledKeymaps.indices) {
             val item = enabledKeymaps[i]
-            val itemRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - dp(4f), yTop + itemH)
+            val itemRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - rightPad, yTop + itemH)
 
-            if (item.isActive) {
-                canvas.drawRoundRect(itemRect, dp(6f), dp(6f), dropdownActiveBgPaint)
-            } else if (pressedDropdownIndex == i) {
-                canvas.drawRoundRect(itemRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+            if (itemRect.bottom >= dropdownMenuRect.top && itemRect.top <= dropdownMenuRect.bottom) {
+                if (item.isActive) {
+                    canvas.drawRoundRect(itemRect, dp(6f), dp(6f), dropdownActiveBgPaint)
+                } else if (pressedDropdownIndex == i) {
+                    canvas.drawRoundRect(itemRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+                }
+
+                val p = if (item.isActive) dropdownActiveTextPaint else dropdownTextPaint
+                val checkmark = if (item.isActive) "\u2713  " else "    "
+                val textY = itemRect.centerY() - (p.descent() + p.ascent()) / 2
+                canvas.drawText("$checkmark${item.displayName}", itemRect.left + dp(10f), textY, p)
             }
-
-            val p = if (item.isActive) dropdownActiveTextPaint else dropdownTextPaint
-            val checkmark = if (item.isActive) "\u2713  " else "    "
-            val textY = itemRect.centerY() - (p.descent() + p.ascent()) / 2
-            canvas.drawText("$checkmark${item.displayName}", itemRect.left + dp(10f), textY, p)
 
             yTop += itemH
         }
 
         // Divider above Toggles & Manage Keyboards
-        val divY = yTop + dp(2f)
+        val divY = yTop + dividerH / 2f
         dropdownDividerPaint.strokeWidth = dp(1f)
-        canvas.drawLine(dropdownMenuRect.left + dp(8f), divY, dropdownMenuRect.right - dp(8f), divY, dropdownDividerPaint)
-        yTop += dp(4f)
+        canvas.drawLine(dropdownMenuRect.left + dp(8f), divY, dropdownMenuRect.right - rightPad - dp(4f), divY, dropdownDividerPaint)
+        yTop += dividerH
 
         // 1. Toggle 3rd Text Hints (Generic XML LongPress / Symbols)
-        val thirdRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - dp(4f), yTop + itemH)
-        if (pressedDropdownIndex == enabledKeymaps.size) {
-            canvas.drawRoundRect(thirdRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+        val thirdRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - rightPad, yTop + itemH)
+        if (thirdRect.bottom >= dropdownMenuRect.top && thirdRect.top <= dropdownMenuRect.bottom) {
+            if (pressedDropdownIndex == enabledKeymaps.size) {
+                canvas.drawRoundRect(thirdRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+            }
+            val thirdMark = if (showThirdText) "[✓] " else "[  ] "
+            val thirdY = thirdRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
+            canvas.drawText("$thirdMark\uD83D\uDD24 3rd Text Hints", thirdRect.left + dp(10f), thirdY, dropdownSubTextPaint)
         }
-        val thirdMark = if (showThirdText) "[✓] " else "[  ] "
-        val thirdY = thirdRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
-        canvas.drawText("$thirdMark\uD83D\uDD24 3rd Text Hints", thirdRect.left + dp(10f), thirdY, dropdownSubTextPaint)
         yTop += itemH
 
         // 2. Toggle Word Suggestions
-        val sugRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - dp(4f), yTop + itemH)
-        if (pressedDropdownIndex == enabledKeymaps.size + 1) {
-            canvas.drawRoundRect(sugRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+        val sugRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - rightPad, yTop + itemH)
+        if (sugRect.bottom >= dropdownMenuRect.top && sugRect.top <= dropdownMenuRect.bottom) {
+            if (pressedDropdownIndex == enabledKeymaps.size + 1) {
+                canvas.drawRoundRect(sugRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+            }
+            val sugMark = if (isSuggestionsEnabled) "[✓] " else "[  ] "
+            val sugY = sugRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
+            canvas.drawText("$sugMark\uD83D\uDCA1 Word Suggestions", sugRect.left + dp(10f), sugY, dropdownSubTextPaint)
         }
-        val sugMark = if (isSuggestionsEnabled) "[✓] " else "[  ] "
-        val sugY = sugRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
-        canvas.drawText("$sugMark\uD83D\uDCA1 Word Suggestions", sugRect.left + dp(10f), sugY, dropdownSubTextPaint)
         yTop += itemH
 
         // 3. Manage Keyboards option
-        val manageRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - dp(4f), yTop + itemH)
-        if (pressedDropdownIndex == enabledKeymaps.size + 2) {
-            canvas.drawRoundRect(manageRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+        val manageRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - rightPad, yTop + itemH)
+        if (manageRect.bottom >= dropdownMenuRect.top && manageRect.top <= dropdownMenuRect.bottom) {
+            if (pressedDropdownIndex == enabledKeymaps.size + 2) {
+                canvas.drawRoundRect(manageRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+            }
+            val manageY = manageRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
+            canvas.drawText("\u2699 Manage Keyboards...", manageRect.left + dp(10f), manageY, dropdownSubTextPaint)
         }
-        val manageY = manageRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
-        canvas.drawText("\u2699 Manage Keyboards...", manageRect.left + dp(10f), manageY, dropdownSubTextPaint)
+
+        // Scrollbar thumb when menu exceeds visible height
+        if (dropdownMaxScroll > 0f) {
+            val viewH = dropdownMenuRect.height() - dp(12f)
+            val totalContentH = viewH + dropdownMaxScroll
+            val thumbH = (viewH * (viewH / totalContentH)).coerceAtLeast(dp(24f)).coerceAtMost(viewH)
+            val thumbTravel = viewH - thumbH
+            val thumbTop = dropdownMenuRect.top + dp(6f) + (dropdownScrollOffset / dropdownMaxScroll) * thumbTravel
+            val thumbRect = RectF(
+                dropdownMenuRect.right - dp(6f),
+                thumbTop,
+                dropdownMenuRect.right - dp(3f),
+                thumbTop + thumbH
+            )
+            canvas.drawRoundRect(thumbRect, dp(2f), dp(2f), dropdownScrollBarPaint)
+        }
+
+        canvas.restore()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (isDropdownOpen) {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    dropdownDownX = event.x
+                    dropdownDownY = event.y
+                    dropdownLastY = event.y
+                    isDropdownDragging = false
                     if (langKeyRect.contains(event.x, event.y)) {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         isDropdownOpen = false
@@ -880,11 +976,7 @@ class KeyboardView @JvmOverloads constructor(
                         return true
                     }
                     if (dropdownMenuRect.contains(event.x, event.y)) {
-                        val itemH = dp(36f)
-                        val relY = event.y - (dropdownMenuRect.top + dp(4f))
-                        val idx = (relY / itemH).toInt()
-                        val maxIdx = enabledKeymaps.size + 2
-                        pressedDropdownIndex = if (idx in 0..maxIdx) idx else -1
+                        pressedDropdownIndex = getDropdownItemAtY(event.y)
                         invalidate()
                         return true
                     }
@@ -895,12 +987,24 @@ class KeyboardView @JvmOverloads constructor(
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    val totalDy = event.y - dropdownDownY
+                    val stepDy = event.y - dropdownLastY
+                    if (!isDropdownDragging && dropdownMaxScroll > 0f &&
+                        dropdownMenuRect.contains(dropdownDownX, dropdownDownY) &&
+                        kotlin.math.abs(totalDy) > dp(8f)
+                    ) {
+                        isDropdownDragging = true
+                        pressedDropdownIndex = -1
+                    }
+                    if (isDropdownDragging) {
+                        dropdownScrollOffset = (dropdownScrollOffset - stepDy).coerceIn(0f, dropdownMaxScroll)
+                        dropdownLastY = event.y
+                        invalidate()
+                        return true
+                    }
                     if (dropdownMenuRect.contains(event.x, event.y)) {
-                        val itemH = dp(36f)
-                        val relY = event.y - (dropdownMenuRect.top + dp(4f))
-                        val idx = (relY / itemH).toInt()
-                        val maxIdx = enabledKeymaps.size + 2
-                        if (pressedDropdownIndex != idx && idx in 0..maxIdx) {
+                        val idx = getDropdownItemAtY(event.y)
+                        if (pressedDropdownIndex != idx) {
                             pressedDropdownIndex = idx
                             invalidate()
                         }
@@ -911,6 +1015,12 @@ class KeyboardView @JvmOverloads constructor(
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
+                    if (isDropdownDragging) {
+                        isDropdownDragging = false
+                        pressedDropdownIndex = -1
+                        invalidate()
+                        return true
+                    }
                     val idx = pressedDropdownIndex
                     isDropdownOpen = false
                     pressedDropdownIndex = -1
@@ -935,6 +1045,7 @@ class KeyboardView @JvmOverloads constructor(
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     isDropdownOpen = false
+                    isDropdownDragging = false
                     pressedDropdownIndex = -1
                     invalidate()
                     return true
@@ -1090,6 +1201,9 @@ class KeyboardView @JvmOverloads constructor(
             KeyType.LANG -> {
                 isDropdownOpen = !isDropdownOpen
                 computeDropdownMenuRect()
+                if (isDropdownOpen) {
+                    scrollActiveDropdownItemIntoView()
+                }
                 invalidate()
             }
             KeyType.DEL -> { /* Already executed on ACTION_DOWN and repeat handler */ }
