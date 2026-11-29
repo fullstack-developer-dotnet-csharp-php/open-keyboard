@@ -32,7 +32,7 @@ struct ContentView: View {
 
                         HStack(alignment: .top, spacing: 10) {
                             Text("3.").bold()
-                            Text("Tap Open Keyboard and toggle **Allow Full Access** (required to load uploaded XMLs)")
+                            Text("Tap Open Keyboard and toggle **Allow Full Access** (required for custom XML imports)")
                         }
                         .font(.footnote)
                     }
@@ -68,7 +68,7 @@ struct ContentView: View {
                 }
 
                 Section(header: HStack {
-                    Text("Installed Keymap Layouts")
+                    Text("Installed Keymap Layouts (\(store.availableKeymaps.count))")
                         .font(.subheadline)
                         .bold()
                     Spacer()
@@ -84,7 +84,10 @@ struct ContentView: View {
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundColor(.primary)
 
-                                Text("\(keymap.ruleCount) mappings • Author: \(keymap.author)")
+                                let gridSuffix = keymap.r1Size > 0
+                                    ? " • Grid \(keymap.r1Size)-\(keymap.r2Size)-\(keymap.r3Size)-\(keymap.r4Size)"
+                                    : ""
+                                Text("\(keymap.ruleCount) mappings\(gridSuffix) • \(keymap.author)")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -144,6 +147,7 @@ struct ContentView: View {
     }
 
     private var activeKeymapName: String {
-        store.availableKeymaps.first(where: { $0.id == store.activeKeymapId })?.displayName ?? "Tamil - Unicode (Tamil 26)"
+        store.availableKeymaps.first(where: { $0.id == store.activeKeymapId })?.displayName
+            ?? "[English] English (Unicode) - Open Keyboard Community"
     }
 }

@@ -4,6 +4,8 @@ public class ParsedKeymap {
     public let info: KeymapInfo
     public let mappings: [String: String]
     public let singleCharBadges: [String: String]
+    public let layerMappings: [String: [String: String]]
+    public let layerBadges: [String: [String: String]]
     public let longPressMappings: [String: String]
     public let longPressBadges: [String: String]
 
@@ -11,12 +13,16 @@ public class ParsedKeymap {
         info: KeymapInfo,
         mappings: [String: String],
         singleCharBadges: [String: String],
+        layerMappings: [String: [String: String]] = [:],
+        layerBadges: [String: [String: String]] = [:],
         longPressMappings: [String: String] = [:],
         longPressBadges: [String: String] = [:]
     ) {
         self.info = info
         self.mappings = mappings
         self.singleCharBadges = singleCharBadges
+        self.layerMappings = layerMappings
+        self.layerBadges = layerBadges
         self.longPressMappings = longPressMappings
         self.longPressBadges = longPressBadges
     }
@@ -29,14 +35,27 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
     private var keyboard = "Custom"
     private var author = "Open Keyboard Community"
     private var desc = ""
+    private var shiftCycleList: [String] = ["Base", "CapsEnglish", "SmallEnglish"]
+    private var smallShiftSymbol = "★"
+    private var row1Keys: [String]? = nil
+    private var row2Keys: [String]? = nil
+    private var row3Keys: [String]? = nil
+    private var row4Keys: [String]? = nil
+    private var r1Size = 0
+    private var r2Size = 0
+    private var r3Size = 0
+    private var r4Size = 0
 
     private var mappings = [String: String]()
     private var singleCharBadges = [String: String]()
+    private var layerMappings = [String: [String: String]]()
+    private var layerBadges = [String: [String: String]]()
     private var longPressMappings = [String: String]()
     private var longPressBadges = [String: String]()
 
     private var currentElement = ""
     private var currentCharacterHex = ""
+    private var hasCharacterTag = false
     private var currentDisplayHex = ""
     private var currentKeysHex = ""
     private var currentLayer = ""
@@ -51,16 +70,28 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
         let xmlParser = XMLParser(data: data)
         xmlParser.delegate = parser
         if xmlParser.parse() {
-            // Auto-detect Sanskrit 2-key mappings (e.g. yg -> ஜ்)
-            for (k, v) in parser.mappings {
-                if k.count == 2 && k.hasSuffix("g") {
-                    let first = String(k.prefix(1)).lowercased()
-                    if parser.longPressMappings[first] == nil {
-                        parser.longPressMappings[first] = v
-                        parser.longPressBadges[first] = parser.singleCharBadges[k] ?? v
+            if parser.singleCharBadges.isEmpty && !parser.mappings.isEmpty {
+                for (k, v) in parser.mappings where k.count == 1 && parser.singleCharBadges[k] == nil {
+                    parser.singleCharBadges[k] = v
+                }
+            }
+
+            // Auto-detect modifier-based Sanskrit 3rd keys only if layout has no explicit long-press mappings
+            if parser.longPressMappings.isEmpty {
+                for (k, v) in parser.mappings where k.count == 2 && k.hasSuffix("g") {
+                    if let firstChar = k.first, firstChar >= "a" && firstChar <= "z" {
+                        let first = String(firstChar)
+                        if parser.longPressMappings[first] == nil {
+                            parser.longPressMappings[first] = v
+                            parser.longPressBadges[first] = parser.singleCharBadges[k] ?? v
+                        }
                     }
                 }
             }
+
+            let totalRules = parser.layerMappings.isEmpty
+                ? parser.mappings.count
+                : parser.layerMappings.values.reduce(0) { $0 + $1.count }
 
             let info = KeymapInfo(
                 id: (filename as NSString).deletingPathExtension,
@@ -71,12 +102,24 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
                 author: parser.author,
                 description: parser.desc,
                 isBuiltIn: isBuiltIn,
-                ruleCount: parser.mappings.count
+                ruleCount: totalRules,
+                shiftCycle: parser.shiftCycleList,
+                smallShiftSymbol: parser.smallShiftSymbol,
+                row1Keys: parser.row1Keys,
+                row2Keys: parser.row2Keys,
+                row3Keys: parser.row3Keys,
+                row4Keys: parser.row4Keys,
+                r1Size: parser.r1Size,
+                r2Size: parser.r2Size,
+                r3Size: parser.r3Size,
+                r4Size: parser.r4Size
             )
             return ParsedKeymap(
                 info: info,
                 mappings: parser.mappings,
                 singleCharBadges: parser.singleCharBadges,
+                layerMappings: parser.layerMappings,
+                layerBadges: parser.layerBadges,
                 longPressMappings: parser.longPressMappings,
                 longPressBadges: parser.longPressBadges
             )
@@ -89,14 +132,17 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
         return parse(data: data, filename: filename, isBuiltIn: isBuiltIn)
     }
 
-    public func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String : String] = [:]) {
+    public func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
         currentElement = elementName
         currentText = ""
-        if elementName.caseInsensitiveCompare("Map") == .orderedSame ||
-           elementName.caseInsensitiveCompare("ThirdKey") == .orderedSame ||
-           elementName.caseInsensitiveCompare("LongPress") == .orderedSame {
-            currentLayer = attributeDict["Layer"] ?? attributeDict["layer"] ?? (elementName.caseInsensitiveCompare("ThirdKey") == .orderedSame ? "ThirdKey" : "")
-            currentThirdKeyAttr = attributeDict["ThirdKey"] ?? attributeDict["thirdKey"] ?? attributeDict["LongPress"] ?? ""
+        if elementName.caseInsensitiveCompare("Character") == .orderedSame {
+            hasCharacterTag = true
+        } else if elementName.caseInsensitiveCompare("Map") == .orderedSame ||
+                  elementName.caseInsensitiveCompare("ThirdKey") == .orderedSame ||
+                  elementName.caseInsensitiveCompare("LongPress") == .orderedSame {
+            hasCharacterTag = false
+            currentLayer = attributeDict["Layer"] ?? attributeDict["layer"] ?? (elementName.caseInsensitiveCompare("ThirdKey") == .orderedSame || elementName.caseInsensitiveCompare("LongPress") == .orderedSame ? "ThirdKey" : "")
+            currentThirdKeyAttr = attributeDict["ThirdKey"] ?? attributeDict["thirdKey"] ?? attributeDict["LongPress"] ?? attributeDict["longPress"] ?? ""
             currentThirdDisplayAttr = attributeDict["ThirdDisplay"] ?? attributeDict["thirdDisplay"] ?? attributeDict["LongPressDisplay"] ?? ""
         }
     }
@@ -118,6 +164,27 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
             if !trimmed.isEmpty { author = trimmed }
         case "Description":
             if !trimmed.isEmpty { desc = trimmed }
+        case "ShiftCycle":
+            let parts = trimmed.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            if !parts.isEmpty { shiftCycleList = parts }
+        case "SmallShiftSymbol":
+            if !trimmed.isEmpty { smallShiftSymbol = OpenXmlParser.parseDisplayOrChar(trimmed) }
+        case "R1", "Row1":
+            row1Keys = OpenXmlParser.parseRowKeys(trimmed)
+        case "R2", "Row2":
+            row2Keys = OpenXmlParser.parseRowKeys(trimmed)
+        case "R3", "Row3":
+            row3Keys = OpenXmlParser.parseRowKeys(trimmed)
+        case "R4", "Row4":
+            row4Keys = OpenXmlParser.parseRowKeys(trimmed)
+        case "R1Size":
+            r1Size = max(0, Int(trimmed) ?? 0)
+        case "R2Size":
+            r2Size = max(0, Int(trimmed) ?? 0)
+        case "R3Size":
+            r3Size = max(0, Int(trimmed) ?? 0)
+        case "R4Size":
+            r4Size = max(0, Int(trimmed) ?? 0)
         case "Character":
             currentCharacterHex = trimmed
         case "Display":
@@ -131,36 +198,74 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
         case "ThirdDisplay", "LongPressDisplay":
             currentThirdDisplayHex = trimmed
         case "Map", "ThirdKey", "LongPress":
-            let targetHex = !currentCharacterHex.isEmpty ? currentCharacterHex : currentDisplayHex
-            if !currentKeysHex.isEmpty && !targetHex.isEmpty {
+            let targetHex = hasCharacterTag ? currentCharacterHex : currentDisplayHex
+            if !currentKeysHex.isEmpty && (hasCharacterTag || !targetHex.isEmpty) {
                 let keyStr = OpenXmlParser.hexToKeys(currentKeysHex)
-                let charStr = OpenXmlParser.hexToChar(targetHex)
-                let displayStr = !currentDisplayHex.isEmpty ? OpenXmlParser.hexToChar(currentDisplayHex) : charStr
+                let charStr = OpenXmlParser.parseDisplayOrChar(targetHex)
+                let displayStr = !currentDisplayHex.isEmpty ? OpenXmlParser.parseDisplayOrChar(currentDisplayHex) : charStr
 
-                let isThirdKeyLayer = currentLayer.caseInsensitiveCompare("LongPress") == .orderedSame ||
-                                      currentLayer.caseInsensitiveCompare("ThirdKey") == .orderedSame ||
-                                      currentLayer.caseInsensitiveCompare("3rdKey") == .orderedSame
+                let effectiveLayer = !currentLayer.isEmpty ? currentLayer : language
+                let isThirdKeyLayer = effectiveLayer.caseInsensitiveCompare("LongPress") == .orderedSame ||
+                                      effectiveLayer.caseInsensitiveCompare("ThirdKey") == .orderedSame ||
+                                      effectiveLayer.caseInsensitiveCompare("3rdKey") == .orderedSame ||
+                                      effectiveLayer.caseInsensitiveCompare("Key3") == .orderedSame
 
                 if isThirdKeyLayer {
-                    longPressMappings[keyStr.lowercased()] = charStr
-                    longPressBadges[keyStr.lowercased()] = displayStr
+                    let lower = keyStr.lowercased()
+                    let upper = keyStr.uppercased()
+                    longPressMappings[lower] = charStr
+                    longPressMappings[upper] = charStr
+                    longPressBadges[lower] = displayStr
+                    longPressBadges[upper] = displayStr
                 } else {
-                    mappings[keyStr] = charStr
-                    if keyStr.count == 1 && singleCharBadges[keyStr] == nil {
-                        singleCharBadges[keyStr] = displayStr
+                    var layerMap = layerMappings[effectiveLayer] ?? [:]
+                    layerMap[keyStr] = charStr
+                    layerMappings[effectiveLayer] = layerMap
+
+                    if keyStr.count == 1 {
+                        var layerBadgeMap = layerBadges[effectiveLayer] ?? [:]
+                        if layerBadgeMap[keyStr] == nil {
+                            layerBadgeMap[keyStr] = displayStr
+                            layerBadges[effectiveLayer] = layerBadgeMap
+                        }
+                    }
+
+                    if effectiveLayer.caseInsensitiveCompare(language) == .orderedSame ||
+                       effectiveLayer.caseInsensitiveCompare("default") == .orderedSame ||
+                       effectiveLayer.caseInsensitiveCompare("base") == .orderedSame ||
+                       effectiveLayer.isEmpty {
+                        mappings[keyStr] = charStr
+                        if keyStr.count == 1 {
+                            if singleCharBadges[keyStr] == nil {
+                                singleCharBadges[keyStr] = displayStr
+                            }
+                            if let first = keyStr.first, first >= "A" && first <= "Z",
+                               let scalar = charStr.unicodeScalars.first, scalar.value > 127 {
+                                let lowerKey = keyStr.lowercased()
+                                if longPressMappings[lowerKey] == nil {
+                                    longPressMappings[lowerKey] = charStr
+                                    longPressBadges[lowerKey] = displayStr
+                                }
+                            }
+                        }
                     }
                 }
 
                 let thirdHex = !currentThirdKeyHex.isEmpty ? currentThirdKeyHex : currentThirdKeyAttr
                 if !thirdHex.isEmpty {
-                    let thirdChar = OpenXmlParser.hexToChar(thirdHex)
+                    let thirdChar = OpenXmlParser.parseDisplayOrChar(thirdHex)
                     let thirdDispHex = !currentThirdDisplayHex.isEmpty ? currentThirdDisplayHex : currentThirdDisplayAttr
-                    let thirdDisp = !thirdDispHex.isEmpty ? OpenXmlParser.hexToChar(thirdDispHex) : thirdChar
-                    longPressMappings[keyStr.lowercased()] = thirdChar
-                    longPressBadges[keyStr.lowercased()] = thirdDisp
+                    let thirdDisp = !thirdDispHex.isEmpty ? OpenXmlParser.parseDisplayOrChar(thirdDispHex) : thirdChar
+                    let lower = keyStr.lowercased()
+                    let upper = keyStr.uppercased()
+                    longPressMappings[lower] = thirdChar
+                    longPressMappings[upper] = thirdChar
+                    longPressBadges[lower] = thirdDisp
+                    longPressBadges[upper] = thirdDisp
                 }
             }
             currentCharacterHex = ""
+            hasCharacterTag = false
             currentDisplayHex = ""
             currentKeysHex = ""
             currentLayer = ""
@@ -174,24 +279,42 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
         currentElement = ""
     }
 
+    private static func parseRowKeys(_ raw: String) -> [String] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return [] }
+        if trimmed.contains(where: { $0.isWhitespace }) {
+            return trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        }
+        return trimmed.map { String($0) }
+    }
+
     public static func hexToKeys(_ hex: String) -> String {
         var str = ""
         var idx = hex.startIndex
         while idx < hex.endIndex {
             let nextIdx = hex.index(idx, offsetBy: 2, limitedBy: hex.endIndex) ?? hex.endIndex
             let sub = String(hex[idx..<nextIdx])
-            if let byteVal = UInt8(sub, radix: 16) {
-                str.append(Character(UnicodeScalar(byteVal)))
+            if let code = UInt32(sub, radix: 16), let scalar = UnicodeScalar(code) {
+                str.append(Character(scalar))
             }
             idx = nextIdx
         }
         return str
     }
 
+    public static func parseDisplayOrChar(_ hexOrLiteral: String) -> String {
+        let trimmed = hexOrLiteral.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count >= 2 && trimmed.count % 2 == 0 && trimmed.allSatisfy({ $0.isHexDigit }) {
+            let parsed = hexToChar(trimmed)
+            if !parsed.isEmpty { return parsed }
+        }
+        return trimmed
+    }
+
     public static func hexToChar(_ hex: String) -> String {
         var str = ""
-        var idx = hex.startIndex
         let step = (hex.count % 4 == 0) ? 4 : 2
+        var idx = hex.startIndex
         while idx < hex.endIndex {
             let nextIdx = hex.index(idx, offsetBy: step, limitedBy: hex.endIndex) ?? hex.endIndex
             let sub = String(hex[idx..<nextIdx])
