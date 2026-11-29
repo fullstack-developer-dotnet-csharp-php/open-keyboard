@@ -60,6 +60,7 @@ object OpenXmlParser {
 
         var currentTag = ""
         var currentCharacterHex = ""
+        var hasCharacterTag = false
         var currentDisplayHex = ""
         var currentKeysHex = ""
         var currentLayer = ""
@@ -73,9 +74,12 @@ object OpenXmlParser {
             when (eventType) {
                 XmlPullParser.START_TAG -> {
                     currentTag = parser.name
-                    if (currentTag.equals("Map", ignoreCase = true) ||
+                    if (currentTag.equals("Character", ignoreCase = true)) {
+                        hasCharacterTag = true
+                    } else if (currentTag.equals("Map", ignoreCase = true) ||
                         currentTag.equals("ThirdKey", ignoreCase = true) ||
                         currentTag.equals("LongPress", ignoreCase = true)) {
+                        hasCharacterTag = false
                         currentLayer = parser.getAttributeValue(null, "Layer")
                             ?: parser.getAttributeValue(null, "layer")
                             ?: if (currentTag.equals("ThirdKey", ignoreCase = true) || currentTag.equals("LongPress", ignoreCase = true)) "ThirdKey" else ""
@@ -126,8 +130,8 @@ object OpenXmlParser {
                     if (parser.name.equals("Map", ignoreCase = true) ||
                         parser.name.equals("ThirdKey", ignoreCase = true) ||
                         parser.name.equals("LongPress", ignoreCase = true)) {
-                        val targetHex = if (currentCharacterHex.isNotEmpty()) currentCharacterHex else currentDisplayHex
-                        if (currentKeysHex.isNotEmpty() && targetHex.isNotEmpty()) {
+                        val targetHex = if (hasCharacterTag) currentCharacterHex else currentDisplayHex
+                        if (currentKeysHex.isNotEmpty() && (hasCharacterTag || targetHex.isNotEmpty())) {
                             try {
                                 val keyStr = hexToKeyString(currentKeysHex)
                                 val charStr = parseDisplayOrChar(targetHex)
@@ -198,6 +202,7 @@ object OpenXmlParser {
                             }
                         }
                         currentCharacterHex = ""
+                        hasCharacterTag = false
                         currentDisplayHex = ""
                         currentKeysHex = ""
                         currentLayer = ""

@@ -613,7 +613,7 @@
             return { deleteCount: del, insertText: this.lastOutput, buffer: this.buffer };
           } else {
             this.lastOutput = "";
-            return { deleteCount: del, insertText: "", buffer: "" };
+            return { deleteCount: del > 0 ? del : 1, insertText: "", buffer: "" };
           }
         }
         return { deleteCount: 1, insertText: "", buffer: "" };

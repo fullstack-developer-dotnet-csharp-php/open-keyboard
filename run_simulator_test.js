@@ -491,11 +491,18 @@ async function typeKeySequence(page, keys) {
 
   console.log('✓ Verified Tamil 26DT: full typing of "ஜயலலத" succeeded perfectly!');
 
-  // 7i. Verify Key 'g' shows '◌்' in Tamil 26DT, plus Tamil 26 g-lengthening & post-dot recovery
+  // 7i. Verify Key 'g' shows '◌்' in Tamil 26DT, standalone 'g' prints nothing, plus Tamil 26 g-lengthening & post-dot recovery
   const dtGMain = await dtKeyG.locator('.key-main-text').textContent();
   const dtGBadge = await dtKeyG.locator('.key-hint-badge').textContent();
   console.log(`Tamil 26DT Key g: main='${dtGMain}', badge='${dtGBadge}' (expected ◌், g)`);
   if (dtGMain !== '\u25CC\u0BCD' || dtGBadge !== 'g') throw new Error(`Expected Tamil 26DT 'g' key to show ◌் / g, got '${dtGMain}' / '${dtGBadge}'`);
+
+  await page.click('#btnClear');
+  await dtKeyG.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log(`Tamil 26DT: standalone g -> '${dtOut}' (expected empty '')`);
+  if (dtOut !== '') throw new Error(`Expected standalone g to print nothing '', got '${dtOut}'`);
 
   // hg -> ஆ, sjg -> கீ, sgh -> க
   await page.click('#btnClear');

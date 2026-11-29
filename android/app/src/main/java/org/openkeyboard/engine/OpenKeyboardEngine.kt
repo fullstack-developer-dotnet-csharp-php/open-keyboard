@@ -162,7 +162,7 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
             } else {
                 lastOutput = ""
                 return EngineResult(
-                    deleteCount = deleteCount,
+                    deleteCount = if (deleteCount > 0) deleteCount else 1,
                     insertText = "",
                     currentBuffer = ""
                 )

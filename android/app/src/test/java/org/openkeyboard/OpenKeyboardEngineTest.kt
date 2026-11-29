@@ -268,10 +268,18 @@ class OpenKeyboardEngineTest {
         assertEquals("ஃ", engine.getLongPressChar('m'))
         assertEquals(",", engine.getLongPressChar('.'))
 
-        // Key 'g' badge in Tamil 26DT is ◌் (\u25CC\u0BCD) and standalone emits pulli ் (\u0BCD)
+        // Key 'g' badge in Tamil 26DT is ◌் (\u25CC\u0BCD) and standalone prints nothing ("")
         assertEquals("\u25CC\u0BCD", engine.getBadgeForChar('g'))
         engine.reset()
-        assertEquals("\u0BCD", engine.handleKeyPress('g').insertText)
+        val standaloneG = engine.handleKeyPress('g')
+        assertEquals(0, standaloneG.deleteCount)
+        assertEquals("", standaloneG.insertText)
+        // Pressing 'a' after standalone 'g' still types 'த' cleanly
+        assertEquals("த", engine.handleKeyPress('a').insertText)
+        // Pressing 'g' alone then Backspace deletes cleanly (deleteCount = 1)
+        engine.reset()
+        assertEquals("", engine.handleKeyPress('g').insertText)
+        assertEquals(1, engine.handleBackspace().deleteCount)
 
         // Tamil 26 vowel lengthening with 'g': hg->ஆ, jg->ஈ, kg->ஊ, lg->ஏ, ng->ஓ
         engine.reset()
