@@ -150,6 +150,13 @@ async function typeKeySequence(page, keys) {
   }
   console.log('✓ Row 1 Tamil 26 keycaps correct');
 
+  // Verify Key 'g' shows ★ in Tamil 26
+  const tamGKey = page.locator('.gboard-row:nth-child(2) .gboard-key:has(.key-hint-badge:text-is("g"))').first();
+  const tamGMain = await tamGKey.locator('.key-main-text').textContent();
+  const tamGBadge = await tamGKey.locator('.key-hint-badge').textContent();
+  console.log(`Tamil 26 Key g: main='${tamGMain}', badge='${tamGBadge}' (expected ★, g)`);
+  if (tamGMain !== '★' || tamGBadge !== 'g') throw new Error(`Expected Tamil 26 'g' key to show ★ / g, got '${tamGMain}' / '${tamGBadge}'`);
+
   // Verify double 's' typing in Tamil 26
   await page.click('#btnClear');
   await typeKeySequence(page, ['s']);
@@ -491,6 +498,31 @@ async function typeKeySequence(page, keys) {
   if (jayaOut !== 'ஜயலலத') throw new Error(`Expected 'ஜயலலத', got '${jayaOut}'`);
 
   console.log('✓ Verified Tamil 26DT: full typing of "ஜயலலத" succeeded perfectly!');
+
+  // 7i. Verify Key 'g' shows '.' in Tamil 26DT
+  const dtGMain = await dtKeyG.locator('.key-main-text').textContent();
+  const dtGBadge = await dtKeyG.locator('.key-hint-badge').textContent();
+  console.log(`Tamil 26DT Key g: main='${dtGMain}', badge='${dtGBadge}' (expected ., g)`);
+  if (dtGMain !== '.' || dtGBadge !== 'g') throw new Error(`Expected Tamil 26DT 'g' key to show . / g, got '${dtGMain}' / '${dtGBadge}'`);
+
+  // 7j. Verify typing "பஷப" in Tamil 26DT (r + long-press r + h + r)
+  await page.click('#btnClear');
+  const dtKeyR = page.locator('.gboard-key:has(.key-hint-badge:text-is("r")), .gboard-key:has(.key-main-text:text-is("ப"))').first();
+  await dtKeyR.click();
+  await page.waitForTimeout(80);
+  const rBox = await dtKeyR.boundingBox();
+  await page.mouse.move(rBox.x + rBox.width / 2, rBox.y + rBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  await dtKeyH.click();
+  await page.waitForTimeout(80);
+  await dtKeyR.click();
+  await page.waitForTimeout(100);
+  const pashabaOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed பஷப ->', pashabaOut, '(expected பஷப)');
+  if (pashabaOut !== 'பஷப') throw new Error(`Expected 'பஷப', got '${pashabaOut}'`);
 
   await page.screenshot({ path: path.join(artDir, 'test_tamil26dt_verified.png') });
   console.log('Saved test_tamil26dt_verified.png');

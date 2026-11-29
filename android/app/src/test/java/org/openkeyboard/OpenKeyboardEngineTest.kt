@@ -100,6 +100,12 @@ class OpenKeyboardEngineTest {
         val res2 = engine.handleKeyPress('h')
         assertEquals(1, res2.deleteCount)
         assertEquals("ஜா", res2.insertText)
+
+        // Key 'g' badge in Tamil 26 is ★
+        assertEquals("★", engine.getBadgeForChar('g'))
+        engine.reset()
+        val resG = engine.handleKeyPress('g')
+        assertEquals("★", resG.insertText)
     }
 
     @Test
@@ -263,5 +269,41 @@ class OpenKeyboardEngineTest {
         assertEquals("ௐ", engine.getLongPressChar('i'))
         assertEquals("ஃ", engine.getLongPressChar('m'))
         assertEquals(",", engine.getLongPressChar('.'))
+
+        // Key 'g' badge in Tamil 26DT is '.'
+        assertEquals(".", engine.getBadgeForChar('g'))
+        engine.reset()
+        assertEquals(".", engine.handleKeyPress('g').insertText)
+
+        // Verify typing "பஷப" and "பஷ்ப" (no accidental Rgr -> ஷை override)
+        val pashaba = StringBuilder()
+        engine.reset()
+        val p1 = engine.handleKeyPress('r')
+        pashaba.append(p1.insertText)
+        val longR = engine.getLongPressChar('r')!!
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longR)!!, longR)
+        pashaba.append(longR)
+        val sha = engine.handleKeyPress('h')
+        if (sha.deleteCount > 0) pashaba.delete(pashaba.length - sha.deleteCount, pashaba.length)
+        pashaba.append(sha.insertText)
+        val p2 = engine.handleKeyPress('r')
+        if (p2.deleteCount > 0) pashaba.delete(pashaba.length - p2.deleteCount, pashaba.length)
+        pashaba.append(p2.insertText)
+        assertEquals("பஷப", pashaba.toString())
+
+        // Verify "பஷ்ப" (ஷ் + ப without h does NOT become ஷை)
+        val pashpa = StringBuilder()
+        engine.reset()
+        pashpa.append(engine.handleKeyPress('r').insertText)
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longR)!!, longR)
+        pashpa.append(longR)
+        val p3 = engine.handleKeyPress('r')
+        if (p3.deleteCount > 0) pashpa.delete(pashpa.length - p3.deleteCount, pashpa.length)
+        pashpa.append(p3.insertText)
+        assertEquals("பஷ்ப", pashpa.toString())
+
+        // Verify ஷை uses 'y' now
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longR)!!, longR)
+        assertEquals("ஷை", engine.handleKeyPress('y').insertText)
     }
 }
