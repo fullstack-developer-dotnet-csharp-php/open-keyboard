@@ -468,7 +468,7 @@
                 if (!singleCharBadges.has(keyStr)) {
                   singleCharBadges.set(keyStr, displayStr);
                 }
-                // Auto-detect Kaladi desktop Shift keys: uppercase letter -> non-ASCII target
+                // Auto-detect desktop Shift keys: uppercase letter -> non-ASCII target
                 if (keyStr >= 'A' && keyStr <= 'Z' && charStr.charCodeAt(0) > 127) {
                   if (!longPressMappings.has(keyStr.toLowerCase())) {
                     longPressMappings.set(keyStr.toLowerCase(), charStr);
