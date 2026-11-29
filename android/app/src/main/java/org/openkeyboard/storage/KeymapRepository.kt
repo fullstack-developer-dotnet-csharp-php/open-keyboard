@@ -82,12 +82,18 @@ class KeymapRepository(private val context: Context) {
                 }
                 modified = true
             }
+            for (newLayout in listOf("Simple", "SimpleDT")) {
+                if (!list.contains(newLayout)) {
+                    list.add(newLayout)
+                    modified = true
+                }
+            }
             if (modified) {
                 saveEnabledOrderedList(list)
             }
             return list
         }
-        val defaults = listOf("English", "Tamil 26", "Tamil 26DT")
+        val defaults = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
         saveEnabledOrderedList(defaults)
         return defaults
     }
@@ -150,7 +156,7 @@ class KeymapRepository(private val context: Context) {
     }
 
     fun resetToDefaultKeymaps() {
-        val defaults = listOf("English", "Tamil 26", "Tamil 26DT")
+        val defaults = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
         saveEnabledOrderedList(defaults)
         prefs.edit().putString(PREF_ACTIVE_KEYMAP_ID, "English").apply()
     }
@@ -184,10 +190,10 @@ class KeymapRepository(private val context: Context) {
             } catch (_: Exception) {}
         }
 
-        // Sort priority: Tamil 26 & Tamil 26DT first (SIVA), then rest
+        // Sort priority: Tamil 26, Tamil 26DT, Simple, SimpleDT first (SIVA), then rest
+        val priority = listOf("Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
         return list.sortedWith(compareBy(
-            { it.id != "Tamil 26" && it.id != "Tamil 26DT" },
-            { it.id != "Tamil 26" },
+            { val idx = priority.indexOf(it.id); if (idx != -1) idx else priority.size },
             { !it.id.contains("Hindi") },
             { !it.id.contains("Telugu") },
             { !it.id.contains("French") },

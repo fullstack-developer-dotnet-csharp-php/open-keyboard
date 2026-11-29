@@ -632,7 +632,7 @@
       if (!maps) return;
       const keys = Object.keys(maps);
       keys.sort((a, b) => {
-        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml"];
+        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml", "Simple.xml", "SimpleDT.xml"];
         const idxA = order.indexOf(a);
         const idxB = order.indexOf(b);
         if (idxA !== -1 && idxB !== -1) return idxA - idxB;
@@ -1044,7 +1044,7 @@
       dd.innerHTML = "";
       const keys = Object.keys(window.BUNDLED_KEYMAPS);
       keys.sort((a, b) => {
-        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml"];
+        const order = ["English.xml", "Tamil 26.xml", "Tamil 26DT.xml", "Simple.xml", "SimpleDT.xml"];
         const idxA = order.indexOf(a);
         const idxB = order.indexOf(b);
         if (idxA !== -1 && idxB !== -1) return idxA - idxB;

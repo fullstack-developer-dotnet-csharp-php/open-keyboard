@@ -536,6 +536,50 @@ async function typeKeySequence(page, keys) {
   await page.screenshot({ path: path.join(artDir, 'test_tamil26_only_verified.png') });
   console.log('Saved test_tamil26_only_verified.png');
 
+  // 8. Verifying Simple Layout (கஙச on qwe, அஇஉஎஐஒஔ on zxcvbnm, ★ on l)
+  console.log('\n8. Verifying: Simple Layout');
+  await page.selectOption('#keymapSelect', 'Simple.xml');
+  await page.waitForTimeout(300);
+  const simpleRow1 = await page.locator('.gboard-row:nth-child(1) .key-main-text').allTextContents();
+  const simpleRow2 = await page.locator('.gboard-row:nth-child(2) .key-main-text').allTextContents();
+  const simpleRow3 = await page.locator('.gboard-row:nth-child(3) .key-main-text').allTextContents();
+  console.log('Simple Row 1:', simpleRow1.join(' '));
+  console.log('Simple Row 2:', simpleRow2.join(' '));
+  console.log('Simple Row 3:', simpleRow3.join(' '));
+  if (simpleRow1.slice(0, 3).join('') !== 'க்ங்ச்') throw new Error('Simple Row 1 mismatch');
+  if (simpleRow2[8] !== '★') throw new Error(`Expected Simple 'l' key to show ★, got '${simpleRow2[8]}'`);
+  if (simpleRow3.join('') !== 'அஇஉஎஐஒஔ') throw new Error(`Expected அஇஉஎஐஒஔ on zxcvbnm, got '${simpleRow3.join('')}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['q', 'z']);
+  const simOut = await page.inputValue('#editor');
+  if (simOut !== 'க') throw new Error(`Simple q+z expected 'க', got '${simOut}'`);
+  console.log('✓ Verified Simple Layout keycaps and typing!');
+  await page.screenshot({ path: path.join(artDir, 'test_simple_verified.png') });
+
+  // 9. Verifying SimpleDT Layout (கஙச on qwe, அஇஉஎஐஒஔ on zxcvbnm, . on l)
+  console.log('\n9. Verifying: SimpleDT Layout');
+  await page.selectOption('#keymapSelect', 'SimpleDT.xml');
+  await page.waitForTimeout(300);
+  const sdtRow1 = await page.locator('.gboard-row:nth-child(1) .key-main-text').allTextContents();
+  const sdtRow2 = await page.locator('.gboard-row:nth-child(2) .key-main-text').allTextContents();
+  const sdtRow3 = await page.locator('.gboard-row:nth-child(3) .key-main-text').allTextContents();
+  console.log('SimpleDT Row 1:', sdtRow1.join(' '));
+  console.log('SimpleDT Row 2:', sdtRow2.join(' '));
+  console.log('SimpleDT Row 3:', sdtRow3.join(' '));
+  if (sdtRow1.slice(0, 3).join('') !== 'கஙச') throw new Error('SimpleDT Row 1 mismatch');
+  if (sdtRow2[8] !== '.') throw new Error(`Expected SimpleDT 'l' key to show '.', got '${sdtRow2[8]}'`);
+  if (sdtRow3.join('') !== 'அஇஉஎஐஒஔ') throw new Error(`Expected அஇஉஎஐஒஔ on zxcvbnm, got '${sdtRow3.join('')}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['k', 'l']);
+  const sdtKl = await page.inputValue('#editor');
+  if (sdtKl !== 'ன்') throw new Error(`SimpleDT k+l expected 'ன்', got '${sdtKl}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['d', 'd']);
+  const sdtDd = await page.inputValue('#editor');
+  if (sdtDd !== 'லல') throw new Error(`SimpleDT d+d expected 'லல', got '${sdtDd}'`);
+  console.log('✓ Verified SimpleDT Layout keycaps and typing!');
+  await page.screenshot({ path: path.join(artDir, 'test_simpledt_verified.png') });
+
   await browser.close();
-  console.log('\n--- ALL SIMULATOR TESTS PASSED 100% (TAMIL 26 ONLY)! ---');
+  console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');
 })();

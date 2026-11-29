@@ -313,4 +313,137 @@ class OpenKeyboardEngineTest {
         assertEquals("", bsW.insertText)
         assertEquals("", bsW.currentBuffer)
     }
+
+    @Test
+    fun testSimpleLayout() {
+        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Simple.xml").inputStream()
+        val parsed = OpenXmlParser.parse(stream, "Simple.xml")
+        val engine = OpenKeyboardEngine(parsed)
+
+        assertEquals("Simple", parsed.info.keyboard)
+
+        // Row 1 (q..p): க் ங் ச் ஞ் ட் ண் த் ந் ப் ம்
+        val r1Expected = mapOf(
+            'q' to "க்", 'w' to "ங்", 'e' to "ச்", 'r' to "ஞ்", 't' to "ட்",
+            'y' to "ண்", 'u' to "த்", 'i' to "ந்", 'o' to "ப்", 'p' to "ம்"
+        )
+        for ((k, exp) in r1Expected) assertEquals("Row1 $k", exp, engine.getBadgeForChar(k))
+
+        // Row 2 (a..l): ய் ர் ல் வ் ழ் ள் ற் ன் ★
+        val r2Expected = mapOf(
+            'a' to "ய்", 's' to "ர்", 'd' to "ல்", 'f' to "வ்", 'g' to "ழ்",
+            'h' to "ள்", 'j' to "ற்", 'k' to "ன்", 'l' to "★"
+        )
+        for ((k, exp) in r2Expected) assertEquals("Row2 $k", exp, engine.getBadgeForChar(k))
+
+        // Row 3 (z..m): அ இ உ எ ஐ ஒ ஔ
+        val r3Expected = mapOf(
+            'z' to "அ", 'x' to "இ", 'c' to "உ", 'v' to "எ",
+            'b' to "ஐ", 'n' to "ஒ", 'm' to "ஔ"
+        )
+        for ((k, exp) in r3Expected) assertEquals("Row3 $k", exp, engine.getBadgeForChar(k))
+
+        // q -> க், qz -> க, qzz -> கா, qq -> க்க், qqz -> க்க
+        assertEquals("க்", engine.handleKeyPress('q').insertText)
+        assertEquals("க", engine.handleKeyPress('z').insertText)
+        assertEquals("கா", engine.handleKeyPress('z').insertText)
+        engine.reset()
+        assertEquals("க்", engine.handleKeyPress('q').insertText)
+        assertEquals("க்க்", engine.handleKeyPress('q').insertText)
+        assertEquals("க்க", engine.handleKeyPress('z').insertText)
+
+        // ★ ('l') Sanskrit modifier: tl -> ஸ், tlz -> ஸ
+        engine.reset()
+        engine.handleKeyPress('t')
+        assertEquals("ஸ்", engine.handleKeyPress('l').insertText)
+        assertEquals("ஸ", engine.handleKeyPress('z').insertText)
+
+        // Standalone long vowels via double or l
+        engine.reset()
+        engine.handleKeyPress('z')
+        assertEquals("ஆ", engine.handleKeyPress('z').insertText)
+        engine.reset()
+        engine.handleKeyPress('m')
+        assertEquals("ஃ", engine.handleKeyPress('l').insertText)
+    }
+
+    @Test
+    fun testSimpleDTLayout() {
+        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/SimpleDT.xml").inputStream()
+        val parsed = OpenXmlParser.parse(stream, "SimpleDT.xml")
+        val engine = OpenKeyboardEngine(parsed)
+
+        assertEquals("SimpleDT", parsed.info.keyboard)
+
+        // Row 1 (q..p): க ங ச ஞ ட ண த ந ப ம
+        val r1Expected = mapOf(
+            'q' to "க", 'w' to "ங", 'e' to "ச", 'r' to "ஞ", 't' to "ட",
+            'y' to "ண", 'u' to "த", 'i' to "ந", 'o' to "ப", 'p' to "ம"
+        )
+        for ((k, exp) in r1Expected) assertEquals("Row1 $k", exp, engine.getBadgeForChar(k))
+
+        // Row 2 (a..l): ய ர ல வ ழ ள ற ன .
+        val r2Expected = mapOf(
+            'a' to "ய", 's' to "ர", 'd' to "ல", 'f' to "வ", 'g' to "ழ",
+            'h' to "ள", 'j' to "ற", 'k' to "ன", 'l' to "."
+        )
+        for ((k, exp) in r2Expected) assertEquals("Row2 $k", exp, engine.getBadgeForChar(k))
+
+        // Row 3 (z..m): அ இ உ எ ஐ ஒ ஔ
+        val r3Expected = mapOf(
+            'z' to "அ", 'x' to "இ", 'c' to "உ", 'v' to "எ",
+            'b' to "ஐ", 'n' to "ஒ", 'm' to "ஔ"
+        )
+        for ((k, exp) in r3Expected) assertEquals("Row3 $k", exp, engine.getBadgeForChar(k))
+
+        // u -> த, ul -> த், kl -> ன் (no Sanskrit on l!), qz -> கா
+        assertEquals("த", engine.handleKeyPress('u').insertText)
+        assertEquals("த்", engine.handleKeyPress('l').insertText)
+        engine.reset()
+        assertEquals("ன", engine.handleKeyPress('k').insertText)
+        assertEquals("ன்", engine.handleKeyPress('l').insertText)
+        engine.reset()
+        assertEquals("க", engine.handleKeyPress('q').insertText)
+        assertEquals("கா", engine.handleKeyPress('z').insertText)
+
+        // No auto-doubling: dd -> லல, uu -> தத
+        engine.reset()
+        assertEquals("ல", engine.handleKeyPress('d').insertText)
+        val d2 = engine.handleKeyPress('d')
+        assertEquals(0, d2.deleteCount)
+        assertEquals("ல", d2.insertText)
+
+        // No long-press mei on consonants
+        assertEquals(null, engine.getLongPressChar('a'))
+        assertEquals(null, engine.getLongPressChar('d'))
+        assertEquals(null, engine.getLongPressChar('o'))
+
+        // Dot-free Sanskrit long-press: ஜ, ஷ, க்ஷ; + l adds dot; ஜயலலத & பஷப
+        val longY = engine.getLongPressChar('y')!!
+        assertEquals("ஜ", longY)
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longY)!!, longY)
+        assertEquals("ஜ்", engine.handleKeyPress('l').insertText)
+
+        val sb = StringBuilder()
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longY)!!, longY)
+        sb.append(longY)
+        for (ch in listOf('a', 'd', 'd', 'u')) {
+            val res = engine.handleKeyPress(ch)
+            if (res.deleteCount > 0) sb.delete(sb.length - res.deleteCount, sb.length)
+            sb.append(res.insertText)
+        }
+        assertEquals("ஜயலலத", sb.toString())
+
+        val longR = engine.getLongPressChar('r')!!
+        assertEquals("ஷ", longR)
+        val pb = StringBuilder()
+        engine.reset()
+        pb.append(engine.handleKeyPress('o').insertText)
+        engine.setBufferAndOutput(engine.findKeySequenceForOutput(longR)!!, longR)
+        pb.append(longR)
+        val o2 = engine.handleKeyPress('o')
+        if (o2.deleteCount > 0) pb.delete(pb.length - o2.deleteCount, pb.length)
+        pb.append(o2.insertText)
+        assertEquals("பஷப", pb.toString())
+    }
 }
