@@ -634,8 +634,20 @@ async function typeKeySequence(page, keys) {
   await typeKeySequence(page, [';', 'l']);
   const t99nt = await page.inputValue('#editor');
   if (t99nt !== 'ந்த') throw new Error(`Tamil 99 ;+l expected 'ந்த', got '${t99nt}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['n', 'n']);
+  const t99nn = await page.inputValue('#editor');
+  if (t99nn !== 'ல்ல') throw new Error(`Tamil 99 n+n expected 'ல்ல', got '${t99nn}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['n', 'a', 'n']);
+  const t99nan = await page.inputValue('#editor');
+  if (t99nan !== 'லல') throw new Error(`Tamil 99 n+a+n expected 'லல', got '${t99nan}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['v', 'p', 'h', 'h', 'k', 'f']);
+  const t99vanakkam = await page.inputValue('#editor');
+  if (t99vanakkam !== 'வணக்கம்') throw new Error(`Tamil 99 வணக்கம் expected, got '${t99vanakkam}'`);
   await page.screenshot({ path: path.join(artDir, 'test_tamil99_verified.png') });
-  console.log('✓ Verified Tamil 99 12-11-8-7 layout and nasal-stop/auto-doubling typing!');
+  console.log('✓ Verified Official Tamil 99 12-11-8-7 layout and full typing rules (வணக்கம், ல்ல, லல, ந்த)!');
 
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');

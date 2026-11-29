@@ -514,5 +514,41 @@ class OpenKeyboardEngineTest {
         assertEquals("ஜ்", engine.handleKeyPress('f').insertText)
         engine.setBufferAndOutput(engine.findKeySequenceForOutput(longE)!!, longE)
         assertEquals("ஜா", engine.handleKeyPress('q').insertText)
+
+        // Official Tamil 99 checks: nn -> ல்ல, n+a+n -> லல, pulli ends consonant state (hfq -> க்ஆ), words & ^ rules
+        assertEquals("\u25CC\u0BCD", engine.getBadgeForChar('f'))
+        engine.reset()
+        assertEquals("ல", engine.handleKeyPress('n').insertText)
+        assertEquals("ல்ல", engine.handleKeyPress('n').insertText)
+        engine.reset()
+        assertEquals("ல", engine.handleKeyPress('n').insertText)
+        assertEquals("ல", engine.handleKeyPress('a').insertText)
+        val nBreak = engine.handleKeyPress('n')
+        assertEquals(0, nBreak.deleteCount)
+        assertEquals("ல", nBreak.insertText)
+
+        engine.reset()
+        engine.handleKeyPress('h')
+        assertEquals("க்", engine.handleKeyPress('f').insertText)
+        val afterPulli = engine.handleKeyPress('q')
+        assertEquals(0, afterPulli.deleteCount)
+        assertEquals("ஆ", afterPulli.insertText)
+
+        // Full official Tamil 99 word typing: வணக்கம், நன்றி, பேங்க்
+        fun typeT99Word(seq: String): String {
+            engine.reset()
+            val sb = StringBuilder()
+            for (ch in seq) {
+                val r = engine.handleKeyPress(ch)
+                if (r.deleteCount > 0) sb.delete(sb.length - r.deleteCount, sb.length)
+                sb.append(r.insertText)
+            }
+            return sb.toString()
+        }
+        assertEquals("வணக்கம்", typeT99Word("vphhkf"))
+        assertEquals("நன்றி", typeT99Word(";ius"))
+        assertEquals("பேங்க்", typeT99Word("jtbhf"))
+        assertEquals("௧", typeT99Word("1~"))
+        assertEquals("ா", typeT99Word("^q"))
     }
 }
