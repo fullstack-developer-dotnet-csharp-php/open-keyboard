@@ -491,11 +491,39 @@ async function typeKeySequence(page, keys) {
 
   console.log('✓ Verified Tamil 26DT: full typing of "ஜயலலத" succeeded perfectly!');
 
-  // 7i. Verify Key 'g' shows '.' in Tamil 26DT
+  // 7i. Verify Key 'g' shows '◌்' in Tamil 26DT, plus Tamil 26 g-lengthening & post-dot recovery
   const dtGMain = await dtKeyG.locator('.key-main-text').textContent();
   const dtGBadge = await dtKeyG.locator('.key-hint-badge').textContent();
-  console.log(`Tamil 26DT Key g: main='${dtGMain}', badge='${dtGBadge}' (expected ., g)`);
-  if (dtGMain !== '.' || dtGBadge !== 'g') throw new Error(`Expected Tamil 26DT 'g' key to show . / g, got '${dtGMain}' / '${dtGBadge}'`);
+  console.log(`Tamil 26DT Key g: main='${dtGMain}', badge='${dtGBadge}' (expected ◌், g)`);
+  if (dtGMain !== '\u25CC\u0BCD' || dtGBadge !== 'g') throw new Error(`Expected Tamil 26DT 'g' key to show ◌் / g, got '${dtGMain}' / '${dtGBadge}'`);
+
+  // hg -> ஆ, sjg -> கீ, sgh -> க
+  await page.click('#btnClear');
+  await dtKeyH.click();
+  await dtKeyG.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed hg ->', dtOut, '(expected ஆ)');
+  if (dtOut !== 'ஆ') throw new Error(`Expected 'ஆ', got '${dtOut}'`);
+
+  await page.click('#btnClear');
+  const dtKeyJ = page.locator('.gboard-key:has(.key-hint-badge:text-is("j")), .gboard-key:has(.key-main-text:text-is("இ"))').first();
+  await dtKeyS.click();
+  await dtKeyJ.click();
+  await dtKeyG.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed sjg ->', dtOut, '(expected கீ)');
+  if (dtOut !== 'கீ') throw new Error(`Expected 'கீ', got '${dtOut}'`);
+
+  await page.click('#btnClear');
+  await dtKeyS.click();
+  await dtKeyG.click();
+  await dtKeyH.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed sgh ->', dtOut, '(expected க)');
+  if (dtOut !== 'க') throw new Error(`Expected 'க', got '${dtOut}'`);
 
   // 7j. Verify typing "பஷப" in Tamil 26DT (r + long-press r + r) & "பஷ்ப" (r + long-press r + g + r)
   await page.click('#btnClear');
