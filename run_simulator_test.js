@@ -580,8 +580,14 @@ async function typeKeySequence(page, keys) {
   console.log('✓ Verified SimpleDT Layout keycaps and typing!');
   await page.screenshot({ path: path.join(artDir, 'test_simpledt_verified.png') });
 
-  // 10. Verifying Keyboard Selection Dropdown is Scrollable
-  console.log('\n10. Verifying: Keyboard Selection dropdown is scrollable');
+  // 10. Verifying Keyboard Selection dropdown shows only the 5 supported layouts & is scrollable
+  console.log('\n10. Verifying: Only 5 supported layouts remain & Keyboard Selection dropdown is scrollable');
+  const remainingLayouts = await page.evaluate(() => Object.keys(window.BUNDLED_KEYMAPS).sort());
+  console.log('Remaining bundled layouts:', remainingLayouts);
+  const expectedLayouts = ['English.xml', 'Simple.xml', 'SimpleDT.xml', 'Tamil 26.xml', 'Tamil 26DT.xml'];
+  if (JSON.stringify(remainingLayouts) !== JSON.stringify(expectedLayouts)) {
+    throw new Error(`Expected ${JSON.stringify(expectedLayouts)}, got ${JSON.stringify(remainingLayouts)}`);
+  }
   await langKey.click();
   await page.waitForTimeout(150);
   const ddMetrics = await page.evaluate(() => {
@@ -603,7 +609,7 @@ async function typeKeySequence(page, keys) {
     throw new Error(`Expected dropdown to scroll vertically, got ${JSON.stringify(ddMetrics)}`);
   }
   await page.screenshot({ path: path.join(artDir, 'test_dropdown_scrollable.png') });
-  console.log('✓ Verified Keyboard Selection dropdown scrolls cleanly!');
+  console.log('✓ Verified only 5 supported layouts exist & Keyboard Selection dropdown scrolls cleanly!');
 
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');

@@ -190,14 +190,10 @@ class KeymapRepository(private val context: Context) {
             } catch (_: Exception) {}
         }
 
-        // Sort priority: Tamil 26, Tamil 26DT, Simple, SimpleDT first (SIVA), then rest
-        val priority = listOf("Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
+        // Sort priority: Tamil 26, Tamil 26DT, Simple, SimpleDT, English first, then custom/rest
+        val priority = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT")
         return list.sortedWith(compareBy(
             { val idx = priority.indexOf(it.id); if (idx != -1) idx else priority.size },
-            { !it.id.contains("Hindi") },
-            { !it.id.contains("Telugu") },
-            { !it.id.contains("French") },
-            { !it.id.contains("Unicode_Phonetic") },
             { it.displayName }
         ))
     }
