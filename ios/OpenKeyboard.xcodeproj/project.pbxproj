@@ -55,17 +55,18 @@
 		E3000006 /* Tamil 99.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000006 /* Tamil 99.xml */; };
 		E3000007 /* english_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000007 /* english_words.txt */; };
 		E3000008 /* tamil_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000008 /* tamil_words.txt */; };
+		A1000099 /* KeyboardExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D2000002 /* KeyboardExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		C1000001 /* PBXContainerItemProxy */ = {
+		91000001 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 08FB7793FE84155DC02AAC07 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = D2000001;
 			remoteInfo = KeyboardExtension;
 		};
-		C3000001 /* PBXContainerItemProxy */ = {
+		91000002 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 08FB7793FE84155DC02AAC07 /* Project object */;
 			proxyType = 1;
@@ -75,13 +76,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		C2000001 /* Embed App Extensions */ = {
+		92000001 /* Embed App Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				C2000002 /* KeyboardExtension.appex in Embed App Extensions */,
+				A1000099 /* KeyboardExtension.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -213,7 +214,7 @@
 			buildPhases = (
 				P1000001 /* Sources */,
 				R1000001 /* Resources */,
-				C2000001 /* Embed App Extensions */,
+				92000001 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
@@ -394,12 +395,12 @@
 		D1000003 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = D2000001 /* KeyboardExtension */;
-			targetProxy = C1000001 /* PBXContainerItemProxy */;
+			targetProxy = 91000001 /* PBXContainerItemProxy */;
 		};
 		D3000003 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = D1000001 /* OpenKeyboard */;
-			targetProxy = C3000001 /* PBXContainerItemProxy */;
+			targetProxy = 91000002 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
