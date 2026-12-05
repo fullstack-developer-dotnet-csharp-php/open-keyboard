@@ -1,0 +1,104 @@
+name: Build & Test Open Keyboard
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew || true
+
+      - name: Build Android App & Run Tests
+        working-directory: ./android
+        run: ./gradlew test assembleDebug
+
+      - name: Upload Android Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenKeyboard-Android-Debug-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Select Installed Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          echo "Using Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build & Run XCTests on Apple iOS Simulator
+        working-directory: ./ios
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']))")
+          echo "Using Simulator UDID: $SIM_ID"
+          xcodebuild -project OpenKeyboard.xcodeproj \
+            -scheme OpenKeyboard \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO \
+            build test
+
+      - name: Package Simulator .app Zip (for Appetize.io / Cloud Simulators)
+        working-directory: ./ios
+        run: |
+          mkdir -p artifacts
+          cd build/sim/Build/Products/Debug-iphonesimulator
+          zip -qr ../../../../artifacts/OpenKeyboard-iOS-Simulator-App.zip OpenKeyboard.app
+
+      - name: Build Unsigned Device Binary & Package .ipa (for Sideloadly / AltStore / Real-Device Cloud)
+        working-directory: ./ios
+        run: |
+          xcodebuild -project OpenKeyboard.xcodeproj \
+            -scheme OpenKeyboard \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/device \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p artifacts/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/OpenKeyboard.app artifacts/Payload/
+          cd artifacts
+          zip -qr OpenKeyboard-iOS-Unsigned.ipa Payload
+          rm -rf Payload
+
+      - name: Upload iOS Simulator App (.zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenKeyboard-iOS-Simulator-App
+          path: ios/artifacts/OpenKeyboard-iOS-Simulator-App.zip
+          retention-days: 30
+
+      - name: Upload Unsigned iOS IPA (.ipa)
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenKeyboard-iOS-Unsigned-IPA
+          path: ios/artifacts/OpenKeyboard-iOS-Unsigned.ipa
+          retention-days: 30
