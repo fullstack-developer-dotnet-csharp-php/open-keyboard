@@ -319,7 +319,7 @@ class KeyboardView @JvmOverloads constructor(
     )
 
     private enum class KeyType {
-        NORMAL, SPECIAL, SPACE, ENTER, SHIFT, DEL, SYM, SMILEY, LANG
+        NORMAL, SPECIAL, SPACE, ENTER, SHIFT, DEL, SYM, SMILEY, LANG, EMOJI_PREV, EMOJI_NEXT
     }
 
     private val keyRects = ArrayList<KeyRect>()
@@ -369,19 +369,42 @@ class KeyboardView @JvmOverloads constructor(
     private val symbolRow2 = listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
     private val symbolRow3 = listOf("*", "\"", "'", ":", ";", "!", "?")
 
-    // Smiley / Emoji Rows (customizable from settings)
-    private var emojiRow1 = listOf("😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥")
-    private var emojiRow2 = listOf("🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨")
-    private var emojiRow3 = listOf("🤝", "🙌", "💐", "💯", "💪", "🤔", "👌")
+    // Smiley / Emoji Catalog (paginated 26 per page across 3 rows, customizable from settings)
+    private var customEmojiCatalog: List<String> = org.openkeyboard.storage.KeymapRepository.DEFAULT_EMOJIS
+    private var emojiPage = 0
+    private val emojiPageCount: Int
+        get() = ((customEmojiCatalog.size + 25) / 26).coerceAtLeast(1)
 
-    fun setCustomEmojis(row1: List<String>, row2: List<String>, row3: List<String>) {
-        if (row1.isNotEmpty()) emojiRow1 = row1
-        if (row2.isNotEmpty()) emojiRow2 = row2
-        if (row3.isNotEmpty()) emojiRow3 = row3
+    private val emojiRow1: List<String>
+        get() = customEmojiCatalog.drop(emojiPage * 26).take(10)
+    private val emojiRow2: List<String>
+        get() = customEmojiCatalog.drop(emojiPage * 26 + 10).take(9)
+    private val emojiRow3: List<String>
+        get() = customEmojiCatalog.drop(emojiPage * 26 + 19).take(7)
+
+    fun setCustomEmojiList(emojis: List<String>) {
+        customEmojiCatalog = if (emojis.isNotEmpty()) emojis else org.openkeyboard.storage.KeymapRepository.DEFAULT_EMOJIS
+        emojiPage = emojiPage.coerceIn(0, (emojiPageCount - 1).coerceAtLeast(0))
         if (isEmoji) {
             computeKeyLayout()
             invalidate()
         }
+    }
+
+    fun setCustomEmojis(row1: List<String>, row2: List<String>, row3: List<String>) {
+        setCustomEmojiList(row1 + row2 + row3)
+    }
+
+    private fun prevEmojiPage() {
+        emojiPage = if (emojiPage <= 0) (emojiPageCount - 1) else emojiPage - 1
+        computeKeyLayout()
+        invalidate()
+    }
+
+    private fun nextEmojiPage() {
+        emojiPage = (emojiPage + 1) % emojiPageCount
+        computeKeyLayout()
+        invalidate()
     }
 
     private val headerRect = RectF()
@@ -571,7 +594,8 @@ class KeyboardView @JvmOverloads constructor(
             else -> resolveRowKeys(info?.row3Keys, info?.r3Size ?: 0, qwertyRow3, extendedRow3)
         }
         val r4 = when {
-            isEmoji || isSymbols -> defaultRow4
+            isEmoji -> listOf("SYM", "EMOJI_PREV", "LANG", "SPACE", "EMOJI_NEXT", "ENTER")
+            isSymbols -> defaultRow4
             else -> resolveRow4Keys(info?.row4Keys, info?.r4Size ?: 0)
         }
 
@@ -666,10 +690,8 @@ class KeyboardView @JvmOverloads constructor(
         val fixedWidths = r4.map { tok ->
             when (tok.uppercase()) {
                 "SPACE" -> 0f
-                "SYM" -> baseWingW
-                "ENTER" -> baseWingW
-                "SMILEY", "LANG" -> keyW * 0.92f
-                "SHIFT", "DEL" -> baseWingW
+                "SYM", "DEL", "SHIFT", "ENTER" -> baseWingW
+                "SMILEY", "LANG", "EMOJI_PREV", "EMOJI_NEXT" -> keyW * 0.92f
                 else -> keyW
             }
         }
@@ -690,6 +712,8 @@ class KeyboardView @JvmOverloads constructor(
             when (tok.uppercase()) {
                 "SYM" -> keyRects.add(KeyRect(rect, "SYM", if (isSymbols || isEmoji) "ABC" else "?123", KeyType.SYM))
                 "SMILEY" -> keyRects.add(KeyRect(rect, "SMILEY", if (isEmoji) "ABC" else "\uD83D\uDE0A", KeyType.SMILEY))
+                "EMOJI_PREV" -> keyRects.add(KeyRect(rect, "EMOJI_PREV", "\u25C0", KeyType.EMOJI_PREV))
+                "EMOJI_NEXT" -> keyRects.add(KeyRect(rect, "EMOJI_NEXT", "\u25B6", KeyType.EMOJI_NEXT))
                 "LANG" -> {
                     langKeyRect.set(rect)
                     keyRects.add(KeyRect(rect, "LANG", "\uD83D\uDD04", KeyType.LANG))
@@ -725,13 +749,14 @@ class KeyboardView @JvmOverloads constructor(
             }
 
             // Suggestions or Live Buffer
-            val displaySuggestions = if (currentSuggestions.isNotEmpty()) {
+            val displaySuggestions = if (isEmoji) {
+                listOf("\u25C0", "Emojis ${emojiPage + 1}/$emojiPageCount", "\u25B6")
+            } else if (currentSuggestions.isNotEmpty()) {
                 currentSuggestions
             } else if (shiftMode == ShiftMode.BASE && currentBufferText.isNotEmpty()) {
                 listOf("", "[$currentBufferText]", "")
             } else {
                 val modeSuffix = when {
-                    isEmoji -> " [Emoji]"
                     isEnglishLayout -> if (isCapsLock) " [CAPS LOCK]" else if (shiftMode == ShiftMode.CAPS_ENGLISH) " [CAPS]" else ""
                     shiftMode == ShiftMode.BASE -> ""
                     shiftMode == ShiftMode.CAPS_ENGLISH -> " [CAPS]"
@@ -812,7 +837,7 @@ class KeyboardView @JvmOverloads constructor(
                 KeyType.SPACE -> {
                     val y = k.rect.centerY() - (spaceSubTextPaint.descent() + spaceSubTextPaint.ascent()) / 2
                     val displayLayout = when {
-                        isEmoji -> "Emojis 😊"
+                        isEmoji -> "Emojis \uD83D\uDE0A (${emojiPage + 1}/$emojiPageCount)"
                         isEnglishLayout -> if (isCapsLock) "English (CAPS LOCK)" else if (shiftMode == ShiftMode.CAPS_ENGLISH) "English (CAPS)" else "English"
                         shiftMode == ShiftMode.BASE -> layoutName
                         shiftMode == ShiftMode.CAPS_ENGLISH -> "English (CAPS)"
@@ -826,6 +851,11 @@ class KeyboardView @JvmOverloads constructor(
                     val y = k.rect.centerY() - (tPaint.descent() + tPaint.ascent()) / 2
                     tPaint.textSize = if (isEmoji) dp(13f) else dp(16f)
                     canvas.drawText(k.label, k.rect.centerX(), y, tPaint)
+                }
+                KeyType.EMOJI_PREV, KeyType.EMOJI_NEXT -> {
+                    val y = k.rect.centerY() - (specialTextPaint.descent() + specialTextPaint.ascent()) / 2
+                    specialTextPaint.textSize = dp(13f)
+                    canvas.drawText(k.label, k.rect.centerX(), y, specialTextPaint)
                 }
                 KeyType.LANG -> {
                     val tPaint = if (isDropdownOpen) enterTextPaint else specialTextPaint
@@ -1148,6 +1178,19 @@ class KeyboardView @JvmOverloads constructor(
                         return true
                     }
 
+                    if (isEmoji) {
+                        if (suggestionRects[0].contains(event.x, event.y)) {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            prevEmojiPage()
+                            return true
+                        } else if (suggestionRects[2].contains(event.x, event.y)) {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            nextEmojiPage()
+                            return true
+                        }
+                        return true
+                    }
+
                     val displaySuggestions = if (currentSuggestions.isNotEmpty()) {
                         currentSuggestions
                     } else if (shiftMode == ShiftMode.BASE && currentBufferText.isNotEmpty()) {
@@ -1276,6 +1319,8 @@ class KeyboardView @JvmOverloads constructor(
                 if (isEmoji) toggleEmoji() else toggleSymbols()
             }
             KeyType.SMILEY -> toggleEmoji()
+            KeyType.EMOJI_PREV -> prevEmojiPage()
+            KeyType.EMOJI_NEXT -> nextEmojiPage()
             KeyType.LANG -> {
                 isDropdownOpen = !isDropdownOpen
                 computeDropdownMenuRect()

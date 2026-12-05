@@ -406,9 +406,17 @@
 
     <!-- Customize Emojis & Footer -->
     <div class="card" style="margin-top:16px;">
-      <label for="emojiCustomInput">Customize Emojis (up to 26 emojis)</label>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <label for="emojiCustomInput" style="margin:0;">Customize Emojis — <span id="emojiKeepStats">156 emojis kept (6 pages)</span></label>
+        <div style="display:flex; gap:6px;">
+          <button class="action-btn" id="btnKeepAllEmojis">✓ All</button>
+          <button class="action-btn" id="btnTop26Emojis">26 Only</button>
+          <button class="action-btn" id="btnClearEmojis">✕ Clear</button>
+        </div>
+      </div>
+      <div id="emojiPickerGrid" style="display:flex; flex-wrap:wrap; gap:5px; max-height:140px; overflow-y:auto; padding:8px; background:#121216; border:1px solid #38363F; border-radius:8px; margin-bottom:8px;"></div>
       <div style="display:flex; gap:8px; align-items:center;">
-        <input type="text" id="emojiCustomInput" value="😀 😂 😍 🥰 😎 😊 🙏 👍 ❤️ 🔥 🤣 😅 😋 😘 🤩 🥳 👏 🎉 ✨ 🤝 🙌 💐 💯 💪 🤔 👌" style="flex:1;">
+        <input type="text" id="emojiCustomInput" value="" placeholder="Or paste/edit emojis..." style="flex:1;">
         <button class="action-btn" id="btnSaveEmojis">💾 Save Emojis</button>
         <button class="action-btn" id="btnResetEmojis">↺ Reset</button>
       </div>
@@ -690,13 +698,42 @@
     const symRow3 = ["*", "\"", "'", ":", ";", "!", "?"];
 
     const defaultEmojis = [
-      "😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥",
-      "🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨",
-      "🤝", "🙌", "💐", "💯", "💪", "🤔", "👌"
+      "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃",
+      "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😚",
+      "😙", "😋", "😛", "😜", "🤪", "😝", "🤑",
+      "🤗", "🤭", "🤫", "🤔", "🤐", "🤨", "😐", "😑", "😶", "😏",
+      "😒", "🙄", "😬", "😌", "😔", "😪", "🤤", "😴", "😷",
+      "🤒", "🤕", "🤢", "🤮", "🤧", "🥵", "🥶",
+      "🥴", "😵", "🤯", "🤠", "🥳", "😎", "🤓", "🧐", "😕", "😟",
+      "🙁", "☹️", "😮", "😯", "😲", "😳", "🥺", "😦", "😧",
+      "😨", "😰", "😥", "😢", "😭", "😱", "😤",
+      "😠", "😡", "🤬", "👋", "🤚", "✋", "🖖", "👌", "🤏", "✌️",
+      "🤞", "🤟", "🤘", "🤙", "👈", "👉", "👍", "👎", "✊",
+      "👊", "👏", "🙌", "👐", "🤲", "🤝", "🙏",
+      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💕",
+      "💖", "💗", "💓", "🔥", "✨", "⭐", "🌟", "💥", "💯",
+      "🎉", "🎊", "💐", "🌹", "🌺", "🌸", "🪔",
+      "🥥", "🍵", "☕", "🍕", "🍔", "🎂", "🍰", "🏆", "🥇", "🎯",
+      "🎮", "🎵", "📱", "💻", "🚀", "✈️", "🚗", "🏠", "☀️",
+      "🌙", "🌈", "⚡", "💧", "✅", "❌", "🔔"
     ];
-    let emojiRow1 = defaultEmojis.slice(0, 10);
-    let emojiRow2 = defaultEmojis.slice(10, 19);
-    let emojiRow3 = defaultEmojis.slice(19, 26);
+    let keptEmojis = [...defaultEmojis];
+    let emojiPage = 0;
+
+    function getEmojiPageCount() {
+      return Math.max(1, Math.ceil(keptEmojis.length / 26));
+    }
+    function getEmojiPageSlice() {
+      const pageCount = getEmojiPageCount();
+      if (emojiPage >= pageCount) emojiPage = 0;
+      const start = emojiPage * 26;
+      const slice = keptEmojis.slice(start, start + 26);
+      return {
+        r1: slice.slice(0, 10),
+        r2: slice.slice(10, 19),
+        r3: slice.slice(19, 26)
+      };
+    }
 
     function splitGraphemes(raw) {
       const clean = (raw || "").trim();
@@ -708,20 +745,56 @@
       return clean.split(/\s+/).filter(Boolean);
     }
 
+    function renderEmojiPickerGrid() {
+      const grid = document.getElementById("emojiPickerGrid");
+      const stats = document.getElementById("emojiKeepStats");
+      if (stats) {
+        const pages = getEmojiPageCount();
+        stats.textContent = `${keptEmojis.length} emojis kept (${pages} page${pages > 1 ? "s" : ""})`;
+      }
+      if (!grid) return;
+      grid.innerHTML = "";
+      const catalog = Array.from(new Set([...defaultEmojis, ...keptEmojis]));
+      const keptSet = new Set(keptEmojis);
+      catalog.forEach(em => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const active = keptSet.has(em);
+        btn.textContent = em;
+        btn.title = active ? "Kept (click to remove)" : "Hidden (click to keep)";
+        btn.style.cssText = `font-size:18px; padding:4px 7px; border-radius:6px; cursor:pointer; border:1px solid ${active ? "#A8C7FA" : "#38363F"}; background:${active ? "#26364D" : "#1C1B1F"}; opacity:${active ? "1" : "0.45"};`;
+        btn.onclick = () => {
+          if (keptSet.has(em)) {
+            keptEmojis = keptEmojis.filter(x => x !== em);
+            if (keptEmojis.length === 0) keptEmojis = [em]; // keep at least 1
+          } else {
+            keptEmojis = catalog.filter(x => keptSet.has(x) || x === em);
+          }
+          try { localStorage.setItem("open_keyboard_custom_emojis_v2", keptEmojis.join(" ")); } catch (_) {}
+          applyCustomEmojiList(keptEmojis);
+          renderGboard();
+        };
+        grid.appendChild(btn);
+      });
+    }
+
     function applyCustomEmojiList(list) {
-      const final = (list && list.length >= 3) ? list.slice(0, 26) : defaultEmojis;
-      emojiRow1 = final.slice(0, 10);
-      emojiRow2 = final.slice(10, 19).length ? final.slice(10, 19) : defaultEmojis.slice(10, 19);
-      emojiRow3 = final.slice(19, 26).length ? final.slice(19, 26) : defaultEmojis.slice(19, 26);
+      const cleaned = Array.from(new Set((list || []).filter(Boolean)));
+      keptEmojis = cleaned.length > 0 ? cleaned : [...defaultEmojis];
+      emojiPage = Math.min(emojiPage, getEmojiPageCount() - 1);
       const inp = document.getElementById("emojiCustomInput");
-      if (inp) inp.value = final.join(" ");
+      if (inp) inp.value = keptEmojis.join(" ");
+      renderEmojiPickerGrid();
     }
 
     (function loadSavedEmojis() {
       try {
-        const saved = localStorage.getItem("open_keyboard_custom_emojis");
+        const saved = localStorage.getItem("open_keyboard_custom_emojis_v2");
         if (saved) applyCustomEmojiList(splitGraphemes(saved));
-      } catch (_) {}
+        else applyCustomEmojiList(defaultEmojis);
+      } catch (_) {
+        applyCustomEmojiList(defaultEmojis);
+      }
     })();
 
     const simTamilWords = [
@@ -829,10 +902,11 @@
     function renderGboard() {
       keyboardBody.innerHTML = "";
 
-      const r1 = isEmoji ? emojiRow1 : (isSymbols ? symRow1 : resolveSimRow(currentParsed?.row1Keys, currentParsed?.r1Size || 0, row1Chars, extRow1Chars));
-      const r2 = isEmoji ? emojiRow2 : (isSymbols ? symRow2 : resolveSimRow(currentParsed?.row2Keys, currentParsed?.r2Size || 0, row2Chars, extRow2Chars));
-      const r3 = isEmoji ? emojiRow3 : (isSymbols ? symRow3 : resolveSimRow(currentParsed?.row3Keys, currentParsed?.r3Size || 0, row3Chars, extRow3Chars));
-      const r4 = (isEmoji || isSymbols) ? row4Default : resolveSimRow4(currentParsed?.row4Keys, currentParsed?.r4Size || 0);
+      const emojiSlice = isEmoji ? getEmojiPageSlice() : null;
+      const r1 = isEmoji ? emojiSlice.r1 : (isSymbols ? symRow1 : resolveSimRow(currentParsed?.row1Keys, currentParsed?.r1Size || 0, row1Chars, extRow1Chars));
+      const r2 = isEmoji ? emojiSlice.r2 : (isSymbols ? symRow2 : resolveSimRow(currentParsed?.row2Keys, currentParsed?.r2Size || 0, row2Chars, extRow2Chars));
+      const r3 = isEmoji ? emojiSlice.r3 : (isSymbols ? symRow3 : resolveSimRow(currentParsed?.row3Keys, currentParsed?.r3Size || 0, row3Chars, extRow3Chars));
+      const r4 = isEmoji ? ["SYM", "EMOJI_PREV", "LANG", "SPACE", "EMOJI_NEXT", "ENTER"] : (isSymbols ? row4Default : resolveSimRow4(currentParsed?.row4Keys, currentParsed?.r4Size || 0));
 
       const r1Cols = (!isEmoji && !isSymbols && (currentParsed?.r1Size || 0) > 0) ? Math.max(currentParsed.r1Size, r1.length) : r1.length;
       const r2Cols = (!isEmoji && !isSymbols && (currentParsed?.r2Size || 0) > 0) ? Math.max(currentParsed.r2Size, r2.length) : r2.length;
@@ -1003,7 +1077,7 @@
         const up = tok.toUpperCase();
         if (up === "SPACE") return acc;
         if (up === "SYM" || up === "ENTER") return acc + 1.45;
-        if (up === "SMILEY" || up === "LANG") return acc + 0.92;
+        if (up === "SMILEY" || up === "LANG" || up === "EMOJI_PREV" || up === "EMOJI_NEXT") return acc + 0.92;
         return acc + 1.0;
       }, 0);
       const r4SpaceFlex = Math.max(2.2, baseCols - r4NonSpaceFlex);
@@ -1014,13 +1088,36 @@
           const symKey = document.createElement("div");
           symKey.className = "gboard-key special";
           symKey.style.flex = "1.45";
-          symKey.textContent = isSymbols ? "ABC" : "?123";
+          symKey.textContent = (isSymbols || isEmoji) ? "ABC" : "?123";
           symKey.onclick = () => {
-            if (isEmoji) isEmoji = false;
+            if (isEmoji) { isEmoji = false; renderGboard(); return; }
             isSymbols = !isSymbols;
             renderGboard();
           };
           r4Div.appendChild(symKey);
+        } else if (up === "EMOJI_PREV") {
+          const prevKey = document.createElement("div");
+          prevKey.className = "gboard-key special compact";
+          prevKey.style.flex = "0.92";
+          prevKey.textContent = "◀";
+          prevKey.title = "Previous Emoji Page";
+          prevKey.onclick = () => {
+            const total = getEmojiPageCount();
+            emojiPage = (emojiPage <= 0) ? (total - 1) : (emojiPage - 1);
+            renderGboard();
+          };
+          r4Div.appendChild(prevKey);
+        } else if (up === "EMOJI_NEXT") {
+          const nextKey = document.createElement("div");
+          nextKey.className = "gboard-key special compact";
+          nextKey.style.flex = "0.92";
+          nextKey.textContent = "▶";
+          nextKey.title = "Next Emoji Page";
+          nextKey.onclick = () => {
+            emojiPage = (emojiPage + 1) % getEmojiPageCount();
+            renderGboard();
+          };
+          r4Div.appendChild(nextKey);
         } else if (up === "SMILEY") {
           const smileyKey = document.createElement("div");
           smileyKey.className = "gboard-key special compact" + (isEmoji ? " active" : "");
@@ -1048,7 +1145,7 @@
           spaceKey.className = "gboard-key space";
           spaceKey.style.flex = String(r4SpaceFlex);
           spaceKey.style.maxWidth = "none";
-          const displayLayout = isEmoji ? "Emojis 😊" :
+          const displayLayout = isEmoji ? `Emojis 😊 (${emojiPage + 1}/${getEmojiPageCount()})` :
             (isEnglish ? (isCapsLock ? "English (CAPS LOCK)" : (shiftMode === 'CAPS_ENGLISH' ? "English (CAPS)" : "English")) :
             (shiftMode === 'CAPS_ENGLISH' ? "English (CAPS)" :
             (shiftMode === 'SMALL_ENGLISH' ? "English (★)" : currentParsed.keyboard)));
@@ -1422,13 +1519,31 @@
       const raw = document.getElementById("emojiCustomInput").value;
       const parsed = splitGraphemes(raw);
       applyCustomEmojiList(parsed);
-      try { localStorage.setItem("open_keyboard_custom_emojis", parsed.slice(0, 26).join(" ")); } catch (_) {}
+      try { localStorage.setItem("open_keyboard_custom_emojis_v2", keptEmojis.join(" ")); } catch (_) {}
       renderGboard();
     };
 
     document.getElementById("btnResetEmojis").onclick = () => {
       applyCustomEmojiList(defaultEmojis);
-      try { localStorage.removeItem("open_keyboard_custom_emojis"); } catch (_) {}
+      try { localStorage.removeItem("open_keyboard_custom_emojis_v2"); } catch (_) {}
+      renderGboard();
+    };
+
+    document.getElementById("btnKeepAllEmojis").onclick = () => {
+      applyCustomEmojiList(defaultEmojis);
+      try { localStorage.setItem("open_keyboard_custom_emojis_v2", keptEmojis.join(" ")); } catch (_) {}
+      renderGboard();
+    };
+
+    document.getElementById("btnTop26Emojis").onclick = () => {
+      applyCustomEmojiList(defaultEmojis.slice(0, 26));
+      try { localStorage.setItem("open_keyboard_custom_emojis_v2", keptEmojis.join(" ")); } catch (_) {}
+      renderGboard();
+    };
+
+    document.getElementById("btnClearEmojis").onclick = () => {
+      applyCustomEmojiList(["😀"]);
+      try { localStorage.setItem("open_keyboard_custom_emojis_v2", keptEmojis.join(" ")); } catch (_) {}
       renderGboard();
     };
 

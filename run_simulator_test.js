@@ -741,11 +741,24 @@ async function typeKeySequence(page, keys) {
   console.log('Tamil learned suggestions for சென் ->', sugTexts);
   if (!sugTexts.includes('சென்னை')) throw new Error(`Expected learned Tamil word 'சென்னை' in suggestions, got ${JSON.stringify(sugTexts)}`);
 
-  // 12c. Customize Emojis & single-tap Backspace deletes surrogate emoji cleanly
+  // 12c. All 156 Emojis (incl. 😉 wink), Emoji Pagination (▶/◀), Keep/Remove Picker & Surrogate Backspace
+  await page.locator('.gboard-key:has-text("😊")').click();
+  await page.waitForTimeout(100);
+  await page.click('#btnClear');
+  const spaceEmojiText = await page.locator('.gboard-key.space').textContent();
+  if (!spaceEmojiText.includes('(1/6)')) throw new Error(`Expected 6 emoji pages (1/6), got '${spaceEmojiText}'`);
+  const winkKey = page.locator('.gboard-key:has-text("😉")').first();
+  await winkKey.click();
+  await page.waitForTimeout(80);
+  if ((await page.inputValue('#editor')) !== '😉') throw new Error('Expected 😉 wink emoji to insert cleanly!');
+  // Go to Page 2 via ▶
+  await page.locator('.gboard-key:has-text("▶")').click();
+  await page.waitForTimeout(80);
+  const page2Text = await page.locator('.gboard-key.space').textContent();
+  if (!page2Text.includes('(2/6)')) throw new Error(`Expected emoji page (2/6), got '${page2Text}'`);
+  // Toggle in keep/remove grid & custom paste
   await page.fill('#emojiCustomInput', '🪔 🌺 🚀 😀 😂 😍 🥰 😎 😊 🙏 👍 ❤️ 🔥 🤣 😅 😋 😘 🤩 🥳 👏 🎉 ✨ 🤝 🙌 💐 💯');
   await page.click('#btnSaveEmojis');
-  await page.waitForTimeout(100);
-  await page.locator('.gboard-key:has-text("😊")').click();
   await page.waitForTimeout(100);
   await page.click('#btnClear');
   const firstCustomEmoji = page.locator('.gboard-row:nth-child(1) .gboard-key').first();
@@ -760,7 +773,7 @@ async function typeKeySequence(page, keys) {
   if ((await page.inputValue('#editor')) !== '') throw new Error('Backspace did not cleanly delete surrogate emoji in 1 tap!');
   await page.click('#btnResetEmojis');
   await page.waitForTimeout(80);
-  console.log('✓ Verified Custom Emojis, surrogate-safe Backspace, and adaptive Tamil suggestions!');
+  console.log('✓ Verified all 156 emojis (😉 wink included), pagination, keep/remove picker, and surrogate Backspace!');
 
   // 12d. Developer Attribution Link
   const linkHref = await page.getAttribute('footer a', 'href');

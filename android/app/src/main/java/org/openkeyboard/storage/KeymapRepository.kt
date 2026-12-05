@@ -41,9 +41,30 @@ class KeymapRepository(private val context: Context) {
         private const val DEFAULT_KEYMAP_ID = "English"
 
         val DEFAULT_EMOJIS = listOf(
-            "😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥",
-            "🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨",
-            "🤝", "🙌", "💐", "💯", "💪", "🤔", "👌"
+            // Page 1: Smileys & Expressions (includes 😉 wink)
+            "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃",
+            "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😚",
+            "😙", "😋", "😛", "😜", "🤪", "😝", "🤑",
+            // Page 2: Emotions & Reactions
+            "🤗", "🤭", "🤫", "🤔", "🤐", "🤨", "😐", "😑", "😶", "😏",
+            "😒", "🙄", "😬", "😌", "😔", "😪", "🤤", "😴", "😷",
+            "🤒", "🤕", "🤢", "🤮", "🤧", "🥵", "🥶",
+            // Page 3: Expressions, Shock & Celebration
+            "🥴", "😵", "🤯", "🤠", "🥳", "😎", "🤓", "🧐", "😕", "😟",
+            "🙁", "☹️", "😮", "😯", "😲", "😳", "🥺", "😦", "😧",
+            "😨", "😰", "😥", "😢", "😭", "😱", "😤",
+            // Page 4: Gestures & Hands
+            "😠", "😡", "🤬", "👋", "🤚", "✋", "🖖", "👌", "🤏", "✌️",
+            "🤞", "🤟", "🤘", "🤙", "👈", "👉", "👍", "👎", "✊",
+            "👊", "👏", "🙌", "👐", "🤲", "🤝", "🙏",
+            // Page 5: Hearts, Sparkles & Festive
+            "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💕",
+            "💖", "💗", "💓", "🔥", "✨", "⭐", "🌟", "💥", "💯",
+            "🎉", "🎊", "💐", "🌹", "🌺", "🌸", "🪔",
+            // Page 6: Food, Life & Symbols
+            "🥥", "🍵", "☕", "🍕", "🍔", "🎂", "🍰", "🏆", "🥇", "🎯",
+            "🎮", "🎵", "📱", "💻", "🚀", "✈️", "🚗", "🏠", "☀️",
+            "🌙", "🌈", "⚡", "💧", "✅", "❌", "🔔"
         )
 
         @Volatile
@@ -342,7 +363,7 @@ class KeymapRepository(private val context: Context) {
     }
 
     fun getCustomEmojisList(): List<String> {
-        val saved = prefs.getString(PREF_CUSTOM_EMOJIS, null)
+        val saved = prefs.getString("pref_custom_emojis_v2", null)
         if (!saved.isNullOrBlank()) {
             val parsed = parseEmojiClusters(saved)
             if (parsed.isNotEmpty()) return parsed
@@ -352,26 +373,37 @@ class KeymapRepository(private val context: Context) {
 
     fun getCustomEmojiRows(): Triple<List<String>, List<String>, List<String>> {
         val list = getCustomEmojisList()
-        val padded = if (list.size >= 3) list else DEFAULT_EMOJIS
-        val r1 = padded.take(10)
-        val rem1 = padded.drop(10)
-        val r2 = if (rem1.isNotEmpty()) rem1.take(9) else DEFAULT_EMOJIS.slice(10..18)
-        val rem2 = rem1.drop(9)
-        val r3 = if (rem2.isNotEmpty()) rem2.take(7) else DEFAULT_EMOJIS.slice(19..25)
+        val page = if (list.isNotEmpty()) list.take(26) else DEFAULT_EMOJIS.take(26)
+        val r1 = page.take(10)
+        val r2 = page.drop(10).take(9)
+        val r3 = page.drop(19).take(7)
         return Triple(r1, r2, r3)
     }
 
+    fun saveCustomEmojisList(emojis: List<String>): List<String> {
+        val cleaned = emojis.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) {
+            resetCustomEmojis()
+            return DEFAULT_EMOJIS
+        }
+        prefs.edit().putString("pref_custom_emojis_v2", cleaned.joinToString("\t")).apply()
+        return cleaned
+    }
+
     fun saveCustomEmojis(rawInput: String): List<String> {
-        val parsed = parseEmojiClusters(rawInput).take(26)
+        val parsed = parseEmojiClusters(rawInput).distinct()
         if (parsed.isEmpty()) {
             resetCustomEmojis()
             return DEFAULT_EMOJIS
         }
-        prefs.edit().putString(PREF_CUSTOM_EMOJIS, parsed.joinToString("\t")).apply()
+        prefs.edit().putString("pref_custom_emojis_v2", parsed.joinToString("\t")).apply()
         return parsed
     }
 
     fun resetCustomEmojis() {
-        prefs.edit().remove(PREF_CUSTOM_EMOJIS).apply()
+        prefs.edit()
+            .remove("pref_custom_emojis_v2")
+            .remove(PREF_CUSTOM_EMOJIS)
+            .apply()
     }
 }

@@ -112,7 +112,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshPersonalizationStatus() {
         val emojis = repository.getCustomEmojisList()
-        binding.txtEmojiPreview.text = emojis.joinToString(" ")
+        val pages = ((emojis.size + 25) / 26).coerceAtLeast(1)
+        val previewSlice = emojis.take(18).joinToString(" ") + if (emojis.size > 18) " … (+${emojis.size - 18} more)" else ""
+        binding.txtEmojiPreview.text = "${emojis.size} emojis ($pages pages): $previewSlice"
         val (tamilLearned, engLearned) = suggestionManager.getLearnedCounts()
         binding.txtLearnedWordsStatus.text = "Auto-learning words: $tamilLearned Tamil, $engLearned English"
     }
@@ -125,71 +127,119 @@ class MainActivity : AppCompatActivity() {
             setPadding(pad, (8 * density).toInt(), pad, 0)
         }
 
-        val infoLabel = TextView(this).apply {
-            text = "Edit or tap emojis below (up to 26 keys across the 3 emoji rows):"
+        val currentKept = repository.getCustomEmojisList()
+        val fullCatalog = (KeymapRepository.DEFAULT_EMOJIS + currentKept).distinct()
+        val selectedSet = currentKept.toMutableSet()
+
+        val countLabel = TextView(this).apply {
             textSize = 13f
-            setTextColor(getColor(R.color.text_secondary))
+            setTextColor(getColor(R.color.key_accent))
         }
-        container.addView(infoLabel)
-
-        val input = EditText(this).apply {
-            setText(repository.getCustomEmojisList().joinToString(" "))
-            setTextColor(getColor(R.color.text_primary))
-            textSize = 18f
-            setBackgroundResource(R.drawable.edittext_bg)
-            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+        fun updateCountLabel() {
+            val pages = ((selectedSet.size + 25) / 26).coerceAtLeast(1)
+            countLabel.text = "Keeping ${selectedSet.size} emojis ($pages page${if (pages > 1) "s" else ""} of 26 keys). Tap any emoji to keep or remove:"
         }
-        val inputLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        inputLp.topMargin = (8 * density).toInt()
-        container.addView(input, inputLp)
-
-        val quickPalette = listOf(
-            "😀", "😂", "🥰", "🤩", "🙏", "👍", "❤️", "🔥", "✨", "🎉",
-            "🥳", "😭", "🤔", "🤝", "💯", "👌", "🪔", "🌺", "🌸", "🥥",
-            "⭐", "🎂", "💐", "👏", "🙌", "😎"
-        )
-        val paletteTitle = TextView(this).apply {
-            text = "Tap to append quick emojis:"
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
-        }
-        val titleLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        titleLp.topMargin = (10 * density).toInt()
-        container.addView(paletteTitle, titleLp)
+        updateCountLabel()
+        container.addView(countLabel)
 
         val chipGroup = ChipGroup(this)
-        for (em in quickPalette) {
+        val chipList = mutableListOf<Pair<String, Chip>>()
+        for (em in fullCatalog) {
             val chip = Chip(this).apply {
                 text = em
-                textSize = 16f
-                setOnClickListener {
-                    val cur = input.text?.toString()?.trim() ?: ""
-                    val updated = if (cur.isEmpty()) em else "$cur $em"
-                    input.setText(updated)
-                    input.setSelection(updated.length)
+                textSize = 18f
+                isCheckable = true
+                isChecked = selectedSet.contains(em)
+                setOnCheckedChangeListener { _, isChecked ->
+                    if (isChecked) selectedSet.add(em) else selectedSet.remove(em)
+                    updateCountLabel()
                 }
             }
             chipGroup.addView(chip)
+            chipList.add(em to chip)
         }
+
+        // Quick selection helper buttons: All / Top 26 / Clear
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val btnAll = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "All (${fullCatalog.size})"
+            textSize = 11f
+            setOnClickListener {
+                chipList.forEach { (em, chip) ->
+                    selectedSet.add(em)
+                    chip.isChecked = true
+                }
+                updateCountLabel()
+            }
+        }
+        val btnTop26 = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Top 26"
+            textSize = 11f
+            setOnClickListener {
+                val top = fullCatalog.take(26).toSet()
+                selectedSet.clear()
+                selectedSet.addAll(top)
+                chipList.forEach { (em, chip) -> chip.isChecked = top.contains(em) }
+                updateCountLabel()
+            }
+        }
+        val btnClear = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Clear"
+            textSize = 11f
+            setOnClickListener {
+                selectedSet.clear()
+                chipList.forEach { (_, chip) -> chip.isChecked = false }
+                updateCountLabel()
+            }
+        }
+        val btnLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = (4 * density).toInt()
+        }
+        btnRow.addView(btnAll, btnLp)
+        btnRow.addView(btnTop26, btnLp)
+        btnRow.addView(btnClear, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val btnRowLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (8 * density).toInt()
+        }
+        container.addView(btnRow, btnRowLp)
+
         val scroll = android.widget.ScrollView(this).apply {
             addView(chipGroup)
         }
-        val scrollLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (140 * density).toInt())
-        scrollLp.topMargin = (6 * density).toInt()
+        val scrollLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (210 * density).toInt()).apply {
+            topMargin = (6 * density).toInt()
+        }
         container.addView(scroll, scrollLp)
+
+        val extraInput = EditText(this).apply {
+            hint = "Optional: paste any extra emojis to add..."
+            setHintTextColor(getColor(R.color.text_secondary))
+            setTextColor(getColor(R.color.text_primary))
+            textSize = 16f
+            setBackgroundResource(R.drawable.edittext_bg)
+            setPadding((10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt())
+        }
+        val inputLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (8 * density).toInt()
+        }
+        container.addView(extraInput, inputLp)
 
         MaterialAlertDialogBuilder(this)
             .setTitle("Customize Keyboard Emojis")
             .setView(container)
             .setPositiveButton("Save") { _, _ ->
-                val saved = repository.saveCustomEmojis(input.text?.toString() ?: "")
+                val keptOrdered = fullCatalog.filter { selectedSet.contains(it) }
+                val extras = repository.parseEmojiClusters(extraInput.text?.toString() ?: "")
+                val saved = repository.saveCustomEmojisList(keptOrdered + extras)
                 refreshPersonalizationStatus()
-                Toast.makeText(this, "Saved ${saved.size} custom emojis", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Saved ${saved.size} emojis", Toast.LENGTH_SHORT).show()
             }
-            .setNeutralButton("Reset Default") { _, _ ->
+            .setNeutralButton("Reset All") { _, _ ->
                 repository.resetCustomEmojis()
                 refreshPersonalizationStatus()
-                Toast.makeText(this, "Reset to default emojis", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Restored all ${KeymapRepository.DEFAULT_EMOJIS.size} emojis", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()

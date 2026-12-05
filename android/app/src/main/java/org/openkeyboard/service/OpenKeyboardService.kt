@@ -102,7 +102,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         activeKeymapId = activeParsed.info.id
         activeLanguage = activeParsed.info.language
         engine = OpenKeyboardEngine(activeParsed)
-        val (eRow1, eRow2, eRow3) = repository.getCustomEmojiRows()
+        val customEmojis = repository.getCustomEmojisList()
         keyboardView?.let { kv ->
             kv.engine = engine
             kv.layoutName = activeParsed.info.keyboard
@@ -110,7 +110,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             kv.resetShift()
             kv.showThirdText = repository.isThirdTextEnabled()
             kv.isSuggestionsEnabled = repository.isSuggestionsEnabled(activeKeymapId, activeLanguage)
-            kv.setCustomEmojis(eRow1, eRow2, eRow3)
+            kv.setCustomEmojiList(customEmojis)
             updateKeyboardLayoutList()
         }
         currentWordPrefix.clear()
