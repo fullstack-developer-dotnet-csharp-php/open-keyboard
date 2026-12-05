@@ -7,6 +7,18 @@ import org.openkeyboard.engine.OpenXmlParser
 
 class OpenKeyboardEngineTest {
 
+    private fun openKeymapStream(filename: String): java.io.InputStream {
+        val candidates = listOf(
+            java.io.File("../keymaps/$filename"),
+            java.io.File("keymaps/$filename"),
+            java.io.File("app/src/main/assets/keymaps/$filename"),
+            java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/$filename")
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: throw java.io.FileNotFoundException("Missing keymap $filename in ${java.io.File(".").absolutePath}")
+        return file.inputStream()
+    }
+
     private val sampleXml = """
         <?xml version="1.0" ?>
         <Table>
@@ -69,7 +81,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testTamil26SanskritThirdKeys() {
-        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26.xml").inputStream()
+        val stream = openKeymapStream("Tamil 26.xml")
         val parsed = OpenXmlParser.parse(stream, "Tamil 26.xml")
         val engine = OpenKeyboardEngine(parsed)
 
@@ -110,7 +122,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testEnglishLongPressPeriodToComma() {
-        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/English.xml").inputStream()
+        val stream = openKeymapStream("English.xml")
         val parsed = OpenXmlParser.parse(stream, "English.xml")
         val engine = OpenKeyboardEngine(parsed)
 
@@ -120,7 +132,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testTamil26DTLogic() {
-        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26DT.xml").inputStream()
+        val stream = openKeymapStream("Tamil 26DT.xml")
         val parsed = OpenXmlParser.parse(stream, "Tamil 26DT.xml")
         val engine = OpenKeyboardEngine(parsed)
 
@@ -368,7 +380,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testSimpleLayout() {
-        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Simple.xml").inputStream()
+        val stream = openKeymapStream("Simple.xml")
         val parsed = OpenXmlParser.parse(stream, "Simple.xml")
         val engine = OpenKeyboardEngine(parsed)
 
@@ -421,7 +433,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testSimpleDTLayout() {
-        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/SimpleDT.xml").inputStream()
+        val stream = openKeymapStream("SimpleDT.xml")
         val parsed = OpenXmlParser.parse(stream, "SimpleDT.xml")
         val engine = OpenKeyboardEngine(parsed)
 
@@ -501,7 +513,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testTamil99AndRowOverrides() {
-        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 99.xml").inputStream()
+        val stream = openKeymapStream("Tamil 99.xml")
         val parsed = OpenXmlParser.parse(stream, "Tamil 99.xml")
         val engine = OpenKeyboardEngine(parsed)
 
@@ -606,7 +618,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testHoldDotGuardMappingsInTamil26DT() {
-        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26DT.xml").inputStream()
+        val stream = openKeymapStream("Tamil 26DT.xml")
         val parsed = OpenXmlParser.parse(stream, "Tamil 26DT.xml")
         val engine = OpenKeyboardEngine(parsed)
 
@@ -618,7 +630,7 @@ class OpenKeyboardEngineTest {
 
     @Test
     fun testBackspaceRecoversPreviousBufferAfterMistypedKeyInTamil26() {
-        val stream26 = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26.xml").inputStream()
+        val stream26 = openKeymapStream("Tamil 26.xml")
         val parsed26 = OpenXmlParser.parse(stream26, "Tamil 26.xml")
         val engine26 = OpenKeyboardEngine(parsed26)
 
@@ -672,7 +684,7 @@ class OpenKeyboardEngineTest {
         assertEquals("ன் அ", outSpace)
 
         // Tamil 26DT: a (த) + mistyped s (க) + Backspace + g -> த்
-        val stream26dt = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26DT.xml").inputStream()
+        val stream26dt = openKeymapStream("Tamil 26DT.xml")
         val parsed26dt = OpenXmlParser.parse(stream26dt, "Tamil 26DT.xml")
         val engine26dt = OpenKeyboardEngine(parsed26dt)
         val (outDt, bufDt) = simulateTyping(engine26dt, "as<g")
@@ -692,7 +704,7 @@ class OpenKeyboardEngineTest {
         assertEquals("y", bufDtDead)
 
         // Tamil 99: n (ல) + mistyped h (க) + Backspace + n -> ல்ல
-        val stream99 = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 99.xml").inputStream()
+        val stream99 = openKeymapStream("Tamil 99.xml")
         val parsed99 = OpenXmlParser.parse(stream99, "Tamil 99.xml")
         val engine99 = OpenKeyboardEngine(parsed99)
         val (out99, buf99) = simulateTyping(engine99, "nh<n")
