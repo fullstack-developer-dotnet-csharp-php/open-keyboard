@@ -145,4 +145,37 @@ final class OpenKeyboardEngineTests: XCTestCase {
         XCTAssertEqual(out2, "ன")
         XCTAssertEqual(buf2, "th")
     }
+
+    func testHoldDotGuardMappingsInTamil26DT() throws {
+        let parsed = try loadKeymap("Tamil 26DT.xml")
+        let engine = OpenKeyboardEngine(parsedKeymap: parsed)
+        XCTAssertTrue(engine.hasKeyMapping("ag"))
+        XCTAssertTrue(engine.hasKeyMapping("\u{00B7}yg"))
+        XCTAssertTrue(engine.hasKeyMapping("hg"))
+    }
+
+    func testAll156EmojisAndCustomization() {
+        XCTAssertEqual(KeymapStore.defaultEmojis.count, 156)
+        XCTAssertTrue(KeymapStore.defaultEmojis.contains("😉"))
+        let saved = KeymapStore.shared.saveCustomEmojisList(["😀", "😉", "🪔"])
+        XCTAssertEqual(saved, ["😀", "😉", "🪔"])
+        XCTAssertEqual(KeymapStore.shared.getCustomEmojisList(), ["😀", "😉", "🪔"])
+        KeymapStore.shared.resetCustomEmojis()
+        XCTAssertEqual(KeymapStore.shared.getCustomEmojisList().count, 156)
+    }
+
+    func testTamilAndEnglishAdaptiveSuggestions() {
+        let suiteName = "test.openkeyboard.suggestions.\(UUID().uuidString)"
+        let testDefaults = UserDefaults(suiteName: suiteName)!
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let mgr = SuggestionManager(defaults: testDefaults)
+        mgr.learnWord("சென்னை", language: "Tamil", isExplicitPick: true)
+        let tamSugs = mgr.getSuggestions(prefix: "சென்", language: "Tamil", isEnglishLayout: false)
+        XCTAssertTrue(tamSugs.contains("சென்னை"))
+
+        mgr.learnWord("Kavin", language: "English", isExplicitPick: true)
+        let engSugs = mgr.getSuggestions(prefix: "Kav", language: "English", isEnglishLayout: true)
+        XCTAssertTrue(engSugs.contains("Kavin"))
+    }
 }

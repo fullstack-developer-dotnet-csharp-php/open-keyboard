@@ -13,18 +13,21 @@
 		A1000004 /* OpenKeyboardEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000004 /* OpenKeyboardEngine.swift */; };
 		A1000005 /* OpenXmlParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000005 /* OpenXmlParser.swift */; };
 		A1000006 /* KeymapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000006 /* KeymapModels.swift */; };
+		A1000007 /* SuggestionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000008 /* SuggestionManager.swift */; };
 		A2000001 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000001 /* KeyboardViewController.swift */; };
 		A2000002 /* KeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000002 /* KeyboardView.swift */; };
 		A2000003 /* OpenKeyboardEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000004 /* OpenKeyboardEngine.swift */; };
 		A2000004 /* OpenXmlParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000005 /* OpenXmlParser.swift */; };
 		A2000005 /* KeymapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000006 /* KeymapModels.swift */; };
 		A2000006 /* KeymapStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000003 /* KeymapStore.swift */; };
+		A2000007 /* SuggestionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000008 /* SuggestionManager.swift */; };
 
 		A3000001 /* OpenKeyboardEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3000001 /* OpenKeyboardEngineTests.swift */; };
 		A3000002 /* KeymapModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000006 /* KeymapModels.swift */; };
 		A3000003 /* OpenXmlParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000005 /* OpenXmlParser.swift */; };
 		A3000004 /* OpenKeyboardEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000004 /* OpenKeyboardEngine.swift */; };
 		A3000005 /* KeymapStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000003 /* KeymapStore.swift */; };
+		A3000006 /* SuggestionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000008 /* SuggestionManager.swift */; };
 
 		E1000001 /* English.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000001 /* English.xml */; };
 		E1000002 /* Simple.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000002 /* Simple.xml */; };
@@ -32,6 +35,8 @@
 		E1000004 /* Tamil 26.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000004 /* Tamil 26.xml */; };
 		E1000005 /* Tamil 26DT.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000005 /* Tamil 26DT.xml */; };
 		E1000006 /* Tamil 99.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000006 /* Tamil 99.xml */; };
+		E1000007 /* english_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000007 /* english_words.txt */; };
+		E1000008 /* tamil_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000008 /* tamil_words.txt */; };
 
 		E2000001 /* English.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000001 /* English.xml */; };
 		E2000002 /* Simple.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000002 /* Simple.xml */; };
@@ -39,6 +44,8 @@
 		E2000004 /* Tamil 26.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000004 /* Tamil 26.xml */; };
 		E2000005 /* Tamil 26DT.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000005 /* Tamil 26DT.xml */; };
 		E2000006 /* Tamil 99.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000006 /* Tamil 99.xml */; };
+		E2000007 /* english_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000007 /* english_words.txt */; };
+		E2000008 /* tamil_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000008 /* tamil_words.txt */; };
 
 		E3000001 /* English.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000001 /* English.xml */; };
 		E3000002 /* Simple.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000002 /* Simple.xml */; };
@@ -46,6 +53,8 @@
 		E3000004 /* Tamil 26.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000004 /* Tamil 26.xml */; };
 		E3000005 /* Tamil 26DT.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000005 /* Tamil 26DT.xml */; };
 		E3000006 /* Tamil 99.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000006 /* Tamil 99.xml */; };
+		E3000007 /* english_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000007 /* english_words.txt */; };
+		E3000008 /* tamil_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000008 /* tamil_words.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -87,6 +96,7 @@
 		B1000005 /* OpenXmlParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenXmlParser.swift; sourceTree = "<group>"; };
 		B1000006 /* KeymapModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeymapModels.swift; sourceTree = "<group>"; };
 		B1000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B1000008 /* SuggestionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionManager.swift; sourceTree = "<group>"; };
 
 		B2000001 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		B2000002 /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
@@ -100,6 +110,8 @@
 		F1000004 /* Tamil 26.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "Tamil 26.xml"; sourceTree = "<group>"; };
 		F1000005 /* Tamil 26DT.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "Tamil 26DT.xml"; sourceTree = "<group>"; };
 		F1000006 /* Tamil 99.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "Tamil 99.xml"; sourceTree = "<group>"; };
+		F1000007 /* english_words.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = english_words.txt; sourceTree = "<group>"; };
+		F1000008 /* tamil_words.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = tamil_words.txt; sourceTree = "<group>"; };
 
 		D1000002 /* OpenKeyboard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenKeyboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D2000002 /* KeyboardExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KeyboardExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -145,7 +157,9 @@
 				B1000004 /* OpenKeyboardEngine.swift */,
 				B1000005 /* OpenXmlParser.swift */,
 				B1000006 /* KeymapModels.swift */,
+				B1000008 /* SuggestionManager.swift */,
 				G3000002 /* Keymaps */,
+				G3000003 /* Dictionaries */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -161,6 +175,15 @@
 				F1000006 /* Tamil 99.xml */,
 			);
 			path = Keymaps;
+			sourceTree = "<group>";
+		};
+		G3000003 /* Dictionaries */ = {
+			isa = PBXGroup;
+			children = (
+				F1000007 /* english_words.txt */,
+				F1000008 /* tamil_words.txt */,
+			);
+			path = Dictionaries;
 			sourceTree = "<group>";
 		};
 		G5000001 /* OpenKeyboardTests */ = {
@@ -286,6 +309,8 @@
 				E1000004 /* Tamil 26.xml in Resources */,
 				E1000005 /* Tamil 26DT.xml in Resources */,
 				E1000006 /* Tamil 99.xml in Resources */,
+				E1000007 /* english_words.txt in Resources */,
+				E1000008 /* tamil_words.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -299,6 +324,8 @@
 				E2000004 /* Tamil 26.xml in Resources */,
 				E2000005 /* Tamil 26DT.xml in Resources */,
 				E2000006 /* Tamil 99.xml in Resources */,
+				E2000007 /* english_words.txt in Resources */,
+				E2000008 /* tamil_words.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -312,6 +339,8 @@
 				E3000004 /* Tamil 26.xml in Resources */,
 				E3000005 /* Tamil 26DT.xml in Resources */,
 				E3000006 /* Tamil 99.xml in Resources */,
+				E3000007 /* english_words.txt in Resources */,
+				E3000008 /* tamil_words.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -328,6 +357,7 @@
 				A1000004 /* OpenKeyboardEngine.swift in Sources */,
 				A1000005 /* OpenXmlParser.swift in Sources */,
 				A1000006 /* KeymapModels.swift in Sources */,
+				A1000007 /* SuggestionManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -341,6 +371,7 @@
 				A2000004 /* OpenXmlParser.swift in Sources */,
 				A2000005 /* KeymapModels.swift in Sources */,
 				A2000006 /* KeymapStore.swift in Sources */,
+				A2000007 /* SuggestionManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -353,6 +384,7 @@
 				A3000003 /* OpenXmlParser.swift in Sources */,
 				A3000004 /* OpenKeyboardEngine.swift in Sources */,
 				A3000005 /* KeymapStore.swift in Sources */,
+				A3000006 /* SuggestionManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

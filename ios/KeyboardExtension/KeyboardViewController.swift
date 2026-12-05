@@ -6,6 +6,9 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
     private var engine: OpenKeyboardEngine?
     private let viewState = KeyboardViewState()
     private var hostingController: UIHostingController<KeyboardExtensionView>?
+    private var currentWordPrefix = ""
+    private var activeLanguage = "English"
+    private var activeKeymapId = "English"
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -38,9 +41,17 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         engine = eng
 
         viewState.engine = eng
+        activeLanguage = parsed.info.language
+        activeKeymapId = parsed.info.id
+        currentWordPrefix = ""
         viewState.layoutName = parsed.info.keyboard
         viewState.smallShiftSymbol = parsed.info.smallShiftSymbol.isEmpty ? "★" : parsed.info.smallShiftSymbol
         viewState.currentBufferText = ""
+        viewState.suggestions = []
+        viewState.customEmojiCatalog = KeymapStore.shared.getCustomEmojisList()
+        if viewState.emojiPage >= viewState.emojiPageCount {
+            viewState.emojiPage = 0
+        }
         viewState.shiftMode = .base
         viewState.isCapsLock = false
         viewState.isSymbols = false
@@ -50,6 +61,65 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         viewState.isSuggestionsEnabled = KeymapStore.shared.isSuggestionsEnabled(for: parsed.info.id, language: parsed.info.language)
         updateActionKeyType()
         refreshKeymapList()
+    }
+
+    private func isWordScalar(_ scalar: UnicodeScalar) -> Bool {
+        if (scalar.value >= 0x0B80 && scalar.value <= 0x0BFF) || scalar == "'" {
+            return true
+        }
+        if CharacterSet.letters.contains(scalar) || CharacterSet.nonBaseCharacters.contains(scalar) {
+            return true
+        }
+        return false
+    }
+
+    private func isWordPiece(_ text: String) -> Bool {
+        return text.unicodeScalars.contains(where: { isWordScalar($0) })
+    }
+
+    private func extractTrailingWord(from textBefore: String) -> String {
+        guard !textBefore.isEmpty else { return "" }
+        let scalars = Array(textBefore.unicodeScalars)
+        var startIdx = scalars.count
+        while startIdx > 0 && isWordScalar(scalars[startIdx - 1]) {
+            startIdx -= 1
+        }
+        var res = String.UnicodeScalarView()
+        res.append(contentsOf: scalars[startIdx...])
+        return String(res)
+    }
+
+    private func isEmojiText(_ text: String) -> Bool {
+        return text.unicodeScalars.contains {
+            $0.value > 0x1F000 || $0.value == 0xFE0F || $0.properties.isEmojiPresentation
+        }
+    }
+
+    private func commitLearnedPrefix() {
+        let word = currentWordPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        if word.count >= 2 {
+            SuggestionManager.shared.learnWord(word, language: activeLanguage, isExplicitPick: false)
+        }
+        currentWordPrefix = ""
+    }
+
+    private func updateSuggestions() {
+        if !viewState.isSuggestionsEnabled {
+            viewState.suggestions = []
+            return
+        }
+        let prefix = currentWordPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        if prefix.isEmpty {
+            viewState.suggestions = []
+            return
+        }
+        let avoid = !KeymapStore.shared.isSuggestionsEnabled(for: activeKeymapId, language: activeLanguage)
+        viewState.suggestions = SuggestionManager.shared.getSuggestions(
+            prefix: prefix,
+            language: activeLanguage,
+            isEnglishLayout: viewState.isEnglishLayout,
+            avoidSuggestions: avoid
+        )
     }
 
     private func refreshKeymapList() {
@@ -115,8 +185,10 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
     func didTapKey(_ text: String) {
         guard let eng = engine else { return }
 
-        if viewState.isEmoji || text.unicodeScalars.contains(where: { $0.value > 0x1F000 }) {
+        if viewState.isEmoji || isEmojiText(text) {
+            commitLearnedPrefix()
             eng.reset()
+            viewState.suggestions = []
             viewState.currentBufferText = ""
             textDocumentProxy.insertText(text)
             return
@@ -127,6 +199,13 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
             viewState.currentBufferText = ""
             let out = (viewState.shiftMode == .capsEnglish) ? text.uppercased() : text.lowercased()
             textDocumentProxy.insertText(out)
+            if out.allSatisfy({ $0.isLetter || $0 == "'" }) {
+                currentWordPrefix += out
+                updateSuggestions()
+            } else {
+                commitLearnedPrefix()
+                viewState.suggestions = []
+            }
             return
         }
 
@@ -135,12 +214,24 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
             let res = eng.handleKeyPress(ch, layer: layer)
             if res.deleteCount > 0 {
                 deleteBackwardUtf16Count(res.deleteCount)
+                let delLen = min(res.deleteCount, currentWordPrefix.utf16.count)
+                if delLen > 0 {
+                    let utf16 = currentWordPrefix.utf16
+                    let endIdx = utf16.index(utf16.endIndex, offsetBy: -delLen)
+                    currentWordPrefix = String(utf16[..<endIdx]) ?? ""
+                }
             }
             if !res.insertText.isEmpty {
                 textDocumentProxy.insertText(res.insertText)
+                if isWordPiece(res.insertText) {
+                    currentWordPrefix += res.insertText
+                } else {
+                    commitLearnedPrefix()
+                }
             }
             viewState.currentBufferText = res.currentBuffer
         }
+        updateSuggestions()
     }
 
     func didTapLongPressKey(_ text: String) {
@@ -151,13 +242,39 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         if isMultiOrNonAscii, let matchingSeq = eng.findKeySequenceForOutput(text, layer: layer), matchingSeq.count > 1 {
             textDocumentProxy.insertText(text)
             eng.setBufferAndOutput(matchingSeq, output: text, pushPrevious: true)
+            currentWordPrefix += text
             viewState.currentBufferText = matchingSeq
+            updateSuggestions()
             return
         }
 
         eng.reset()
         viewState.currentBufferText = ""
         textDocumentProxy.insertText(text)
+        if isWordPiece(text) {
+            currentWordPrefix += text
+            updateSuggestions()
+        } else {
+            commitLearnedPrefix()
+            viewState.suggestions = []
+        }
+    }
+
+    func didTapSuggestion(_ suggestion: String) {
+        let cleanWord = suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanWord.isEmpty else { return }
+
+        let prefixUtf16Count = currentWordPrefix.utf16.count
+        if prefixUtf16Count > 0 {
+            deleteBackwardUtf16Count(prefixUtf16Count)
+        }
+        textDocumentProxy.insertText(cleanWord + " ")
+
+        SuggestionManager.shared.learnWord(cleanWord, language: activeLanguage, isExplicitPick: true)
+        engine?.reset()
+        currentWordPrefix = ""
+        viewState.currentBufferText = ""
+        viewState.suggestions = []
     }
 
     func didTapBackspace() {
@@ -174,16 +291,34 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
             }
         }
         viewState.currentBufferText = res.currentBuffer
+        if res.currentBuffer.isEmpty {
+            currentWordPrefix = extractTrailingWord(from: textDocumentProxy.documentContextBeforeInput ?? "")
+        } else {
+            let delLen = min(res.deleteCount, currentWordPrefix.utf16.count)
+            if delLen > 0 {
+                let utf16 = currentWordPrefix.utf16
+                let endIdx = utf16.index(utf16.endIndex, offsetBy: -delLen)
+                currentWordPrefix = String(utf16[..<endIdx]) ?? ""
+            }
+            if !res.insertText.isEmpty {
+                currentWordPrefix += res.insertText
+            }
+        }
+        updateSuggestions()
     }
 
     func didTapSpace() {
+        commitLearnedPrefix()
         engine?.reset()
+        viewState.suggestions = []
         viewState.currentBufferText = ""
         textDocumentProxy.insertText(" ")
     }
 
     func didTapReturn() {
+        commitLearnedPrefix()
         engine?.reset()
+        viewState.suggestions = []
         viewState.currentBufferText = ""
         textDocumentProxy.insertText("\n")
     }
@@ -206,10 +341,17 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         let id = engine?.parsedKeymap.info.id ?? KeymapStore.shared.activeKeymapId
         KeymapStore.shared.setSuggestionsEnabled(enabled, for: id)
         viewState.isSuggestionsEnabled = enabled
+        if !enabled {
+            viewState.suggestions = []
+        } else {
+            updateSuggestions()
+        }
     }
 
     func shiftStateDidChange() {
+        commitLearnedPrefix()
         engine?.reset()
+        viewState.suggestions = []
         viewState.currentBufferText = ""
     }
 }

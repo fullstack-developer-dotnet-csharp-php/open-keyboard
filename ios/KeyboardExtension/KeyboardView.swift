@@ -41,9 +41,26 @@ public final class KeyboardViewState: ObservableObject {
     @Published public var isDropdownOpen: Bool = false
     @Published public var showThirdText: Bool = true
     @Published public var isSuggestionsEnabled: Bool = true
+    @Published public var suggestions: [String] = []
+    @Published public var customEmojiCatalog: [String] = KeymapStore.defaultEmojis
+    @Published public var emojiPage: Int = 0
     @Published public var actionKeyType: IOSActionKeyType = .enter
     @Published public var keymaps: [IOSDropdownItem] = []
     fileprivate var backspaceTimer: Timer? = nil
+
+    public var emojiPageCount: Int {
+        return max(1, (customEmojiCatalog.count + 25) / 26)
+    }
+
+    public func prevEmojiPage() {
+        let count = emojiPageCount
+        emojiPage = (emojiPage - 1 + count) % count
+    }
+
+    public func nextEmojiPage() {
+        let count = emojiPageCount
+        emojiPage = (emojiPage + 1) % count
+    }
 
     public var isEnglishLayout: Bool {
         if layoutName.caseInsensitiveCompare("English") == .orderedSame ||
@@ -59,6 +76,7 @@ public final class KeyboardViewState: ObservableObject {
 public protocol KeyboardDelegate: AnyObject {
     func didTapKey(_ text: String)
     func didTapLongPressKey(_ text: String)
+    func didTapSuggestion(_ suggestion: String)
     func didTapBackspace()
     func didTapSpace()
     func didTapReturn()
@@ -113,10 +131,6 @@ public struct KeyboardExtensionView: View {
     private let symbolRow2 = ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"]
     private let symbolRow3 = ["*", "\"", "'", ":", ";", "!", "?"]
 
-    private let emojiRow1 = ["😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥"]
-    private let emojiRow2 = ["🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨"]
-    private let emojiRow3 = ["🤝", "🙌", "💐", "💯", "💪", "🤔", "👌"]
-
     private let thirdTextMap: [String: String] = [
         "q": "1", "w": "2", "e": "3", "r": "4", "t": "5",
         "y": "6", "u": "7", "i": "8", "o": "9", "p": "0",
@@ -158,7 +172,14 @@ public struct KeyboardExtensionView: View {
     private var activeRows: (r1: [String], r2: [String], r3: [String], r4: [String], gridCols: Int) {
         let info = state.engine?.parsedKeymap.info
         if state.isEmoji {
-            return (emojiRow1, emojiRow2, emojiRow3, defaultRow4, 10)
+            let catalog = state.customEmojiCatalog.isEmpty ? KeymapStore.defaultEmojis : state.customEmojiCatalog
+            let pageCount = max(1, (catalog.count + 25) / 26)
+            let safePage = min(max(0, state.emojiPage), pageCount - 1)
+            let pageSlice = Array(catalog.dropFirst(safePage * 26).prefix(26))
+            let r1 = Array(pageSlice.prefix(10))
+            let r2 = Array(pageSlice.dropFirst(10).prefix(9))
+            let r3 = Array(pageSlice.dropFirst(19).prefix(7))
+            return (r1, r2, r3, defaultRow4, 10)
         }
         if state.isSymbols {
             return (symbolRow1, symbolRow2, symbolRow3, defaultRow4, 10)
@@ -173,9 +194,10 @@ public struct KeyboardExtensionView: View {
 
     public var body: some View {
         let layout = activeRows
+        let showHeader = state.isSuggestionsEnabled || state.isEmoji
         ZStack(alignment: .bottomLeading) {
             VStack(spacing: 5) {
-                if state.isSuggestionsEnabled {
+                if showHeader {
                     headerStrip
                 }
 
@@ -237,7 +259,7 @@ public struct KeyboardExtensionView: View {
                     .padding(.horizontal, 4)
                     .padding(.bottom, 4)
             }
-            .padding(.top, state.isSuggestionsEnabled ? 0 : 5)
+            .padding(.top, showHeader ? 0 : 5)
             .background(bgColor)
 
             if state.isDropdownOpen {
@@ -268,36 +290,100 @@ public struct KeyboardExtensionView: View {
         }()
 
         return HStack(spacing: 0) {
-            Button(action: { delegate?.didTapKey(",") }) {
-                Text(",")
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundColor(secondaryTextColor)
-                    .frame(width: 56, height: 34)
-            }
+            if state.isEmoji {
+                Button(action: { state.prevEmojiPage() }) {
+                    Text("◀")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(secondaryTextColor)
+                        .frame(maxWidth: .infinity, maxHeight: 34)
+                }
 
-            Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
+                Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
 
-            Spacer()
-            if state.shiftMode == .base && !state.currentBufferText.isEmpty {
-                Text("[\(state.currentBufferText)]")
+                Text("Emojis \(state.emojiPage + 1)/\(state.emojiPageCount)")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(enterKeyColor)
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, maxHeight: 34)
+
+                Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
+
+                Button(action: { state.nextEmojiPage() }) {
+                    Text("▶")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(secondaryTextColor)
+                        .frame(maxWidth: .infinity, maxHeight: 34)
+                }
+            } else if !state.suggestions.isEmpty {
+                let s0 = state.suggestions.count > 0 ? state.suggestions[0] : ""
+                let s1 = state.suggestions.count > 1 ? state.suggestions[1] : ""
+                let s2 = state.suggestions.count > 2 ? state.suggestions[2] : ""
+
+                Button(action: { if !s0.isEmpty { delegate?.didTapSuggestion(s0) } }) {
+                    Text(s0)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(secondaryTextColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, maxHeight: 34)
+                }
+                .disabled(s0.isEmpty)
+
+                Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
+
+                Button(action: { if !s1.isEmpty { delegate?.didTapSuggestion(s1) } }) {
+                    Text(s1)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(primaryTextColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, maxHeight: 34)
+                }
+                .disabled(s1.isEmpty)
+
+                Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
+
+                Button(action: { if !s2.isEmpty { delegate?.didTapSuggestion(s2) } }) {
+                    Text(s2)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(secondaryTextColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, maxHeight: 34)
+                }
+                .disabled(s2.isEmpty)
             } else {
-                Text("\(state.layoutName)\(modeSuffix)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(enterKeyColor)
-                    .lineLimit(1)
-            }
-            Spacer()
+                Button(action: { delegate?.didTapKey(",") }) {
+                    Text(",")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(secondaryTextColor)
+                        .frame(width: 56, height: 34)
+                }
 
-            Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
+                Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
 
-            Button(action: { delegate?.didTapKey(".") }) {
-                Text(".")
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundColor(secondaryTextColor)
-                    .frame(width: 56, height: 34)
+                Spacer()
+                if state.shiftMode == .base && !state.currentBufferText.isEmpty {
+                    Text("[\(state.currentBufferText)]")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(enterKeyColor)
+                        .lineLimit(1)
+                } else {
+                    Text("\(state.layoutName)\(modeSuffix)")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(enterKeyColor)
+                        .lineLimit(1)
+                }
+                Spacer()
+
+                Rectangle().fill(headerDividerColor).frame(width: 1, height: 18)
+
+                Button(action: { delegate?.didTapKey(".") }) {
+                    Text(".")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(secondaryTextColor)
+                        .frame(width: 56, height: 34)
+                }
             }
         }
         .frame(height: 36)
@@ -409,7 +495,16 @@ public struct KeyboardExtensionView: View {
             return
         }
         let customLong = state.engine?.getLongPressChar(ch)
-        if let longChar = customLong ?? thirdTextMap[rawCode.lowercased()] {
+        let badge = state.engine?.getBadgeForChar(ch, layer: "Base")
+        let isPulliKey = (state.shiftMode == .base && badge == "\u{25CC}\u{0BCD}")
+        let lower = rawCode.lowercased()
+        if customLong == nil && isPulliKey && !state.currentBufferText.isEmpty &&
+           state.engine?.hasKeyMapping(state.currentBufferText + lower, layer: "Base") == true {
+            // Holding the pulli key (e.g. 'g' in Tamil 26DT) while composing places the dot cleanly
+            triggerNormalTap(code: lower)
+            return
+        }
+        if let longChar = customLong ?? thirdTextMap[lower] {
             delegate?.didTapLongPressKey(longChar)
         } else {
             triggerNormalTap(code: rawCode)
@@ -566,7 +661,7 @@ public struct KeyboardExtensionView: View {
                     }
                 case "SPACE":
                     let spaceLabel: String = {
-                        if state.isEmoji { return "Emojis 😊" }
+                        if state.isEmoji { return "Emojis 😊 (\(state.emojiPage + 1)/\(state.emojiPageCount))" }
                         if state.isEnglishLayout {
                             if state.isCapsLock { return "English (CAPS LOCK)" }
                             if state.shiftMode == .capsEnglish { return "English (CAPS)" }
@@ -663,7 +758,7 @@ public struct KeyboardExtensionView: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(enterKeyColor)
                                 .frame(width: 16)
-                            Text("Show Top Header Bar")
+                            Text("💡 Word Suggestions")
                                 .font(.system(size: 12))
                                 .foregroundColor(primaryTextColor)
                             Spacer()

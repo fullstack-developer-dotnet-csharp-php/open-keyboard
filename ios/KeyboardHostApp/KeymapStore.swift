@@ -8,7 +8,35 @@ public class KeymapStore: ObservableObject {
     private static let activeKeymapPref = "active_keymap_id"
     private static let showThirdTextPref = "show_third_text"
     private static let suggestionsPrefPrefix = "suggestions_enabled_"
+    private static let customEmojisPref = "pref_custom_emojis_v2"
     private static let defaultKeymapId = "English"
+
+    public static let defaultEmojis: [String] = [
+        // Page 1: Smileys & Expressions (includes 😉 wink)
+        "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃",
+        "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😚",
+        "😙", "😋", "😛", "😜", "🤪", "😝", "🤑",
+        // Page 2: Emotions & Reactions
+        "🤗", "🤭", "🤫", "🤔", "🤐", "🤨", "😐", "😑", "😶", "😏",
+        "😒", "🙄", "😬", "😌", "😔", "😪", "🤤", "😴", "😷",
+        "🤒", "🤕", "🤢", "🤮", "🤧", "🥵", "🥶",
+        // Page 3: Expressions, Shock & Celebration
+        "🥴", "😵", "🤯", "🤠", "🥳", "😎", "🤓", "🧐", "😕", "😟",
+        "🙁", "☹️", "😮", "😯", "😲", "😳", "🥺", "😦", "😧",
+        "😨", "😰", "😥", "😢", "😭", "😱", "😤",
+        // Page 4: Gestures & Hands
+        "😠", "😡", "🤬", "👋", "🤚", "✋", "🖖", "👌", "🤏", "✌️",
+        "🤞", "🤟", "🤘", "🤙", "👈", "👉", "👍", "👎", "✊",
+        "👊", "👏", "🙌", "👐", "🤲", "🤝", "🙏",
+        // Page 5: Hearts, Sparkles & Festive
+        "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💕",
+        "💖", "💗", "💓", "🔥", "✨", "⭐", "🌟", "💥", "💯",
+        "🎉", "🎊", "💐", "🌹", "🌺", "🌸", "🪔",
+        // Page 6: Food, Life & Symbols
+        "🥥", "🍵", "☕", "🍕", "🍔", "🎂", "🍰", "🏆", "🥇", "🎯",
+        "🎮", "🎵", "📱", "💻", "🚀", "✈️", "🚗", "🏠", "☀️",
+        "🌙", "🌈", "⚡", "💧", "✅", "❌", "🔔"
+    ]
 
     public static let supportedBuiltInOrder = ["English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT", "Tamil 99"]
 
@@ -16,7 +44,7 @@ public class KeymapStore: ObservableObject {
     @Published public var activeKeymapId: String = defaultKeymapId
 
     private var sharedDefaults: UserDefaults? {
-        return UserDefaults(suiteName: KeymapStore.appGroupId)
+        return UserDefaults(suiteName: KeymapStore.appGroupId) ?? UserDefaults.standard
     }
 
     private var sharedContainerUrl: URL? {
@@ -140,6 +168,67 @@ public class KeymapStore: ObservableObject {
 
     public func setSuggestionsEnabled(_ enabled: Bool, for keymapId: String) {
         sharedDefaults?.set(enabled, forKey: KeymapStore.suggestionsPrefPrefix + keymapId)
+        sharedDefaults?.synchronize()
+    }
+
+    // MARK: - Custom Emoji Catalog (App Group Shared)
+
+    public func parseEmojiClusters(_ raw: String) -> [String] {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+        if cleaned.contains("\t") {
+            return cleaned
+                .components(separatedBy: "\t")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        var clusters: [String] = []
+        for ch in cleaned {
+            let token = String(ch).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !token.isEmpty {
+                clusters.append(token)
+            }
+        }
+        return clusters
+    }
+
+    public func getCustomEmojisList() -> [String] {
+        if let defaults = sharedDefaults,
+           let saved = defaults.string(forKey: KeymapStore.customEmojisPref),
+           !saved.isEmpty {
+            let parsed = parseEmojiClusters(saved)
+            if !parsed.isEmpty { return parsed }
+        }
+        return KeymapStore.defaultEmojis
+    }
+
+    @discardableResult
+    public func saveCustomEmojisList(_ emojis: [String]) -> [String] {
+        var seen = Set<String>()
+        var cleaned: [String] = []
+        for e in emojis {
+            let t = e.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty && !seen.contains(t) {
+                seen.insert(t)
+                cleaned.append(t)
+            }
+        }
+        if cleaned.isEmpty {
+            resetCustomEmojis()
+            return KeymapStore.defaultEmojis
+        }
+        sharedDefaults?.set(cleaned.joined(separator: "\t"), forKey: KeymapStore.customEmojisPref)
+        sharedDefaults?.synchronize()
+        return cleaned
+    }
+
+    @discardableResult
+    public func saveCustomEmojis(_ rawInput: String) -> [String] {
+        return saveCustomEmojisList(parseEmojiClusters(rawInput))
+    }
+
+    public func resetCustomEmojis() {
+        sharedDefaults?.removeObject(forKey: KeymapStore.customEmojisPref)
         sharedDefaults?.synchronize()
     }
 
