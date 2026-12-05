@@ -554,8 +554,25 @@
         this.keymap = parsedKeymap;
         this.buffer = "";
         this.lastOutput = "";
+        this.history = [];
         this.trie = {};
         this.buildTrie();
+      }
+
+      pushHistory(buf, out) {
+        if (!out) return;
+        if (this.history.length >= 16) this.history.shift();
+        this.history.push({ buffer: buf, output: out });
+      }
+
+      restorePreviousIfMapped() {
+        if (this.history.length > 0 && this.history[this.history.length - 1].buffer.length > 0) {
+          const prev = this.history.pop();
+          this.buffer = prev.buffer;
+          this.lastOutput = prev.output;
+          return true;
+        }
+        return false;
       }
 
       buildTrie() {
@@ -604,6 +621,11 @@
             return { deleteCount: 0, insertText: "", buffer: this.buffer };
           }
         } else {
+          const oldBuffer = this.buffer;
+          const oldOutput = this.lastOutput;
+          if (oldBuffer.length > 0 && oldOutput.length > 0) {
+            this.pushHistory(oldBuffer, oldOutput);
+          }
           this.buffer = "";
           this.lastOutput = "";
           if (this.hasPrefix(char)) {
@@ -616,6 +638,11 @@
               return { deleteCount: 0, insertText: "", buffer: this.buffer };
             }
           } else {
+            if (/^\s$/.test(char)) {
+              this.history = [];
+            } else {
+              this.pushHistory("", char);
+            }
             return { deleteCount: 0, insertText: char, buffer: "" };
           }
         }
@@ -630,21 +657,48 @@
             if (match === null && del > 0) {
               this.buffer = "";
               this.lastOutput = "";
-              return { deleteCount: del, insertText: "", buffer: "" };
+              this.restorePreviousIfMapped();
+              return { deleteCount: del, insertText: "", buffer: this.buffer };
             }
             this.lastOutput = match || "";
             return { deleteCount: del, insertText: this.lastOutput, buffer: this.buffer };
           } else {
             this.lastOutput = "";
-            return { deleteCount: del > 0 ? del : 1, insertText: "", buffer: "" };
+            const restored = this.restorePreviousIfMapped();
+            const effectiveDel = del > 0 ? del : (restored ? 0 : 1);
+            return { deleteCount: effectiveDel, insertText: "", buffer: this.buffer };
           }
         }
+        if (this.history.length > 0) {
+          const prev = this.history.pop();
+          const del = Math.max(1, prev.output.length);
+          if (prev.buffer.length === 0) {
+            this.restorePreviousIfMapped();
+          } else {
+            this.buffer = prev.buffer;
+            this.lastOutput = prev.output;
+          }
+          return { deleteCount: del, insertText: "", buffer: this.buffer };
+        }
         return { deleteCount: 1, insertText: "", buffer: "" };
+      }
+
+      setBufferAndOutput(keySeq, output, pushPrevious = false) {
+        if (pushPrevious) {
+          if (this.buffer.length > 0 && this.lastOutput.length > 0) {
+            this.pushHistory(this.buffer, this.lastOutput);
+          }
+        } else {
+          this.history = [];
+        }
+        this.buffer = keySeq;
+        this.lastOutput = output;
       }
 
       reset() {
         this.buffer = "";
         this.lastOutput = "";
+        this.history = [];
       }
     }
 
@@ -1319,8 +1373,7 @@
         }
         if (bestSeq !== null) {
           insertText(0, ch);
-          engine.buffer = bestSeq;
-          engine.lastOutput = ch;
+          engine.setBufferAndOutput(bestSeq, ch, true);
           if (lblBuffer) lblBuffer.textContent = `[${bestSeq}]`;
           updateSimSuggestions();
           return;

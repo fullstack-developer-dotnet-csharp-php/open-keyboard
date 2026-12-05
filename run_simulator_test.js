@@ -783,6 +783,32 @@ async function typeKeySequence(page, keys) {
   }
   console.log('✓ Verified Developer Attribution link cleanly!');
 
+  // 12e. Backspace history recovery after mistyped key in Tamil 26 (tu -> Backspace -> h -> ன)
+  await page.selectOption('#keymapSelect', 'Tamil 26.xml');
+  await page.waitForTimeout(200);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['t', 'u']);
+  await page.locator('.gboard-key.del').click();
+  await page.waitForTimeout(80);
+  await typeKeySequence(page, ['h']);
+  const t26RecoveryOut = await page.inputValue('#editor');
+  if (t26RecoveryOut !== 'ன') {
+    throw new Error(`Expected Tamil 26 tu + Backspace + h -> 'ன', got '${t26RecoveryOut}'`);
+  }
+  // Multi-key mistype recovery in Tamil 26: tup + Backspace + Backspace + h -> ன
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['t', 'u', 'p']);
+  await page.locator('.gboard-key.del').click();
+  await page.waitForTimeout(60);
+  await page.locator('.gboard-key.del').click();
+  await page.waitForTimeout(60);
+  await typeKeySequence(page, ['h']);
+  const t26MultiRecoveryOut = await page.inputValue('#editor');
+  if (t26MultiRecoveryOut !== 'ன') {
+    throw new Error(`Expected Tamil 26 tup + 2x Backspace + h -> 'ன', got '${t26MultiRecoveryOut}'`);
+  }
+  console.log('✓ Verified Tamil 26 mistyped-key Backspace composition recovery (tu<h -> ன, tup<<h -> ன)!');
+
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');
 })();

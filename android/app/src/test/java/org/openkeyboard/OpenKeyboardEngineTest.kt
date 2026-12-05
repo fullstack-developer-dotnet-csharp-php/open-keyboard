@@ -615,4 +615,88 @@ class OpenKeyboardEngineTest {
         assertEquals(true, engine.hasKeyMapping("\u00B7y" + "g"))
         assertEquals(true, engine.hasKeyMapping("h" + "g"))
     }
+
+    @Test
+    fun testBackspaceRecoversPreviousBufferAfterMistypedKeyInTamil26() {
+        val stream26 = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26.xml").inputStream()
+        val parsed26 = OpenXmlParser.parse(stream26, "Tamil 26.xml")
+        val engine26 = OpenKeyboardEngine(parsed26)
+
+        fun simulateTyping(engine: OpenKeyboardEngine, actions: String): Pair<String, String> {
+            val sb = StringBuilder()
+            var lastBuf = ""
+            for (ch in actions) {
+                if (ch == '<') {
+                    val r = engine.handleBackspace()
+                    if (r.deleteCount > 0 && sb.length >= r.deleteCount) {
+                        sb.delete(sb.length - r.deleteCount, sb.length)
+                    }
+                    sb.append(r.insertText)
+                    lastBuf = r.currentBuffer
+                } else if (ch == ' ') {
+                    engine.reset()
+                    sb.append(' ')
+                    lastBuf = ""
+                } else {
+                    val r = engine.handleKeyPress(ch)
+                    if (r.deleteCount > 0 && sb.length >= r.deleteCount) {
+                        sb.delete(sb.length - r.deleteCount, sb.length)
+                    }
+                    sb.append(r.insertText)
+                    lastBuf = r.currentBuffer
+                }
+            }
+            return sb.toString() to lastBuf
+        }
+
+        // Core bug: t (ன்) + mistyped u (ட்) + Backspace + h -> ன
+        val (out1, buf1) = simulateTyping(engine26, "tu<h")
+        assertEquals("ன", out1)
+        assertEquals("th", buf1)
+
+        // Multi-key mistype recovery: t + u + p + Backspace + Backspace + h -> ன
+        engine26.reset()
+        val (out2, buf2) = simulateTyping(engine26, "tup<<h")
+        assertEquals("ன", out2)
+        assertEquals("th", buf2)
+
+        // Unmapped non-whitespace key recovery: t + '1' + Backspace + h -> ன
+        engine26.reset()
+        val (outUnmapped, bufUnmapped) = simulateTyping(engine26, "t1<h")
+        assertEquals("ன", outUnmapped)
+        assertEquals("th", bufUnmapped)
+
+        // Reset/Space must NOT combine across spaces: t + space + u + Backspace + h -> "ன் அ"
+        engine26.reset()
+        val (outSpace, _) = simulateTyping(engine26, "t u<h")
+        assertEquals("ன் அ", outSpace)
+
+        // Tamil 26DT: a (த) + mistyped s (க) + Backspace + g -> த்
+        val stream26dt = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26DT.xml").inputStream()
+        val parsed26dt = OpenXmlParser.parse(stream26dt, "Tamil 26DT.xml")
+        val engine26dt = OpenKeyboardEngine(parsed26dt)
+        val (outDt, bufDt) = simulateTyping(engine26dt, "as<g")
+        assertEquals("த்", outDt)
+        assertEquals("ag", bufDt)
+
+        // Tamil 26DT: t (ன) + mistyped u (ட) + Backspace + g -> ன்
+        engine26dt.reset()
+        val (outDtTu, bufDtTu) = simulateTyping(engine26dt, "tu<g")
+        assertEquals("ன்", outDtTu)
+        assertEquals("tg", bufDtTu)
+
+        // Tamil 26DT: invisible dead key 'g' after vowel 'y' (ஐ) cancelled by Backspace -> keeps ஐ intact
+        engine26dt.reset()
+        val (outDtDead, bufDtDead) = simulateTyping(engine26dt, "yg<")
+        assertEquals("ஐ", outDtDead)
+        assertEquals("y", bufDtDead)
+
+        // Tamil 99: n (ல) + mistyped h (க) + Backspace + n -> ல்ல
+        val stream99 = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 99.xml").inputStream()
+        val parsed99 = OpenXmlParser.parse(stream99, "Tamil 99.xml")
+        val engine99 = OpenKeyboardEngine(parsed99)
+        val (out99, buf99) = simulateTyping(engine99, "nh<n")
+        assertEquals("ல்ல", out99)
+        assertEquals("nn", buf99)
+    }
 }

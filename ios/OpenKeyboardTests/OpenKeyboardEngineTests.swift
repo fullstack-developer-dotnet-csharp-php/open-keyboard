@@ -104,4 +104,45 @@ final class OpenKeyboardEngineTests: XCTestCase {
         XCTAssertEqual(engine.handleKeyPress("1").insertText, "1")
         XCTAssertEqual(engine.handleKeyPress("~").insertText, "௧")
     }
+
+    func testBackspaceRecoversPreviousBufferAfterMistypedKeyInTamil26() throws {
+        let parsed26 = try loadKeymap("Tamil 26.xml")
+        let engine26 = OpenKeyboardEngine(parsedKeymap: parsed26)
+
+        func apply(_ seq: String) -> (String, String) {
+            var out = ""
+            var buf = ""
+            for ch in seq {
+                if ch == "<" {
+                    let r = engine26.handleBackspace()
+                    if r.deleteCount > 0 && out.utf16.count >= r.deleteCount {
+                        let utf16 = out.utf16
+                        let endIdx = utf16.index(utf16.endIndex, offsetBy: -r.deleteCount)
+                        out = String(utf16[..<endIdx]) ?? ""
+                    }
+                    out += r.insertText
+                    buf = r.currentBuffer
+                } else {
+                    let r = engine26.handleKeyPress(ch)
+                    if r.deleteCount > 0 && out.utf16.count >= r.deleteCount {
+                        let utf16 = out.utf16
+                        let endIdx = utf16.index(utf16.endIndex, offsetBy: -r.deleteCount)
+                        out = String(utf16[..<endIdx]) ?? ""
+                    }
+                    out += r.insertText
+                    buf = r.currentBuffer
+                }
+            }
+            return (out, buf)
+        }
+
+        let (out1, buf1) = apply("tu<h")
+        XCTAssertEqual(out1, "ன")
+        XCTAssertEqual(buf1, "th")
+
+        engine26.reset()
+        let (out2, buf2) = apply("tup<<h")
+        XCTAssertEqual(out2, "ன")
+        XCTAssertEqual(buf2, "th")
+    }
 }

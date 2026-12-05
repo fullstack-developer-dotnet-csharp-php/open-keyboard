@@ -9,10 +9,32 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
         var mappedValue: String? = null
     }
 
+    private data class HistoryEntry(val buffer: String, val output: String)
+
     private val rootDefault = TrieNode()
     private val layerRoots = HashMap<String, TrieNode>()
     private val buffer = StringBuilder()
     private var lastOutput: String = ""
+    private val history = ArrayDeque<HistoryEntry>()
+
+    private fun pushHistory(buf: String, out: String) {
+        if (out.isEmpty()) return
+        if (history.size >= 16) {
+            history.removeFirst()
+        }
+        history.addLast(HistoryEntry(buf, out))
+    }
+
+    private fun restorePreviousIfMapped(): Boolean {
+        if (history.isNotEmpty() && history.last().buffer.isNotEmpty()) {
+            val prev = history.removeLast()
+            buffer.clear()
+            buffer.append(prev.buffer)
+            lastOutput = prev.output
+            return true
+        }
+        return false
+    }
 
     init {
         buildTries()
@@ -90,6 +112,11 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
                 )
             }
         } else {
+            val oldBuffer = buffer.toString()
+            val oldOutput = lastOutput
+            if (oldBuffer.isNotEmpty() && oldOutput.isNotEmpty()) {
+                pushHistory(oldBuffer, oldOutput)
+            }
             buffer.clear()
             lastOutput = ""
 
@@ -117,6 +144,11 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
                     layer.equals("CapsEnglish", ignoreCase = true) -> char.uppercaseChar().toString()
                     layer.equals("SmallEnglish", ignoreCase = true) -> char.lowercaseChar().toString()
                     else -> charStr
+                }
+                if (char.isWhitespace()) {
+                    history.clear()
+                } else {
+                    pushHistory("", fallback)
                 }
                 return EngineResult(
                     deleteCount = 0,
@@ -147,10 +179,11 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
                 if (match == null && deleteCount > 0) {
                     buffer.clear()
                     lastOutput = ""
+                    restorePreviousIfMapped()
                     return EngineResult(
                         deleteCount = deleteCount,
                         insertText = "",
-                        currentBuffer = ""
+                        currentBuffer = buffer.toString()
                     )
                 }
                 lastOutput = match ?: ""
@@ -161,12 +194,37 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
                 )
             } else {
                 lastOutput = ""
+                val restored = restorePreviousIfMapped()
+                val effectiveDelete = if (deleteCount > 0) {
+                    deleteCount
+                } else if (restored) {
+                    // Cancelling an invisible prefix (e.g. dead key) should keep prior character intact
+                    0
+                } else {
+                    1
+                }
                 return EngineResult(
-                    deleteCount = if (deleteCount > 0) deleteCount else 1,
+                    deleteCount = effectiveDelete,
                     insertText = "",
-                    currentBuffer = ""
+                    currentBuffer = buffer.toString()
                 )
             }
+        }
+        if (history.isNotEmpty()) {
+            val prev = history.removeLast()
+            val deleteCount = prev.output.length.coerceAtLeast(1)
+            if (prev.buffer.isEmpty()) {
+                restorePreviousIfMapped()
+            } else {
+                buffer.clear()
+                buffer.append(prev.buffer)
+                lastOutput = prev.output
+            }
+            return EngineResult(
+                deleteCount = deleteCount,
+                insertText = "",
+                currentBuffer = buffer.toString()
+            )
         }
         return EngineResult(
             deleteCount = 1,
@@ -179,6 +237,7 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
     fun reset() {
         buffer.clear()
         lastOutput = ""
+        history.clear()
     }
 
     private fun hasPrefix(root: TrieNode, prefix: String): Boolean {
@@ -202,7 +261,14 @@ class OpenKeyboardEngine(val parsedKeymap: ParsedKeymap) {
     val lastOutputText: String get() = lastOutput
 
     @Synchronized
-    fun setBufferAndOutput(keySeq: String, output: String) {
+    fun setBufferAndOutput(keySeq: String, output: String, pushPrevious: Boolean = false) {
+        if (pushPrevious) {
+            if (buffer.isNotEmpty() && lastOutput.isNotEmpty()) {
+                pushHistory(buffer.toString(), lastOutput)
+            }
+        } else {
+            history.clear()
+        }
         buffer.clear()
         buffer.append(keySeq)
         lastOutput = output

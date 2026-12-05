@@ -262,7 +262,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         val matchingSeq = if (text.any { it.code > 127 } || text.length > 1) eng.findKeySequenceForOutput(text, currentLayer) else null
         if (matchingSeq != null && matchingSeq.length > 1) {
             ic.commitText(text, 1)
-            eng.setBufferAndOutput(matchingSeq, text)
+            eng.setBufferAndOutput(matchingSeq, text, pushPrevious = true)
             currentWordPrefix.append(text)
             keyboardView?.currentBufferText = matchingSeq
             updateSuggestions()

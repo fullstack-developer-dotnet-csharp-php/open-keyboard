@@ -7,11 +7,36 @@ public class OpenKeyboardEngine {
         var mappedValue: String? = nil
     }
 
+    private struct HistoryEntry {
+        let buffer: String
+        let output: String
+    }
+
     public let parsedKeymap: ParsedKeymap
     private let defaultRoot = TrieNode()
     private var layerRoots = [String: TrieNode]()
     private var buffer = ""
     private var lastOutput = ""
+    private var history = [HistoryEntry]()
+
+    private func pushHistory(_ buf: String, _ out: String) {
+        guard !out.isEmpty else { return }
+        if history.count >= 16 {
+            history.removeFirst()
+        }
+        history.append(HistoryEntry(buffer: buf, output: out))
+    }
+
+    @discardableResult
+    private func restorePreviousIfMapped() -> Bool {
+        if let last = history.last, !last.buffer.isEmpty {
+            history.removeLast()
+            buffer = last.buffer
+            lastOutput = last.output
+            return true
+        }
+        return false
+    }
 
     public var lastOutputText: String {
         return lastOutput
@@ -80,6 +105,11 @@ public class OpenKeyboardEngine {
                 return EngineResult(deleteCount: 0, insertText: "", currentBuffer: buffer)
             }
         } else {
+            let oldBuffer = buffer
+            let oldOutput = lastOutput
+            if !oldBuffer.isEmpty && !oldOutput.isEmpty {
+                pushHistory(oldBuffer, oldOutput)
+            }
             buffer = ""
             lastOutput = ""
 
@@ -100,6 +130,11 @@ public class OpenKeyboardEngine {
                     fallback = single.lowercased()
                 } else {
                     fallback = single
+                }
+                if char.isWhitespace {
+                    history.removeAll()
+                } else {
+                    pushHistory("", fallback)
                 }
                 return EngineResult(deleteCount: 0, insertText: fallback, currentBuffer: "")
             }
@@ -122,14 +157,34 @@ public class OpenKeyboardEngine {
                 if match == nil && delCount > 0 {
                     buffer = ""
                     lastOutput = ""
-                    return EngineResult(deleteCount: delCount, insertText: "", currentBuffer: "")
+                    restorePreviousIfMapped()
+                    return EngineResult(deleteCount: delCount, insertText: "", currentBuffer: buffer)
                 }
                 lastOutput = match ?? ""
                 return EngineResult(deleteCount: delCount, insertText: lastOutput, currentBuffer: buffer)
             } else {
                 lastOutput = ""
-                return EngineResult(deleteCount: delCount > 0 ? delCount : 1, insertText: "", currentBuffer: "")
+                let restored = restorePreviousIfMapped()
+                let effectiveDelete: Int
+                if delCount > 0 {
+                    effectiveDelete = delCount
+                } else if restored {
+                    effectiveDelete = 0
+                } else {
+                    effectiveDelete = 1
+                }
+                return EngineResult(deleteCount: effectiveDelete, insertText: "", currentBuffer: buffer)
             }
+        }
+        if let prev = history.popLast() {
+            let delCount = max(1, prev.output.utf16.count)
+            if prev.buffer.isEmpty {
+                restorePreviousIfMapped()
+            } else {
+                buffer = prev.buffer
+                lastOutput = prev.output
+            }
+            return EngineResult(deleteCount: delCount, insertText: "", currentBuffer: buffer)
         }
         return EngineResult(deleteCount: 1, insertText: "", currentBuffer: "")
     }
@@ -137,9 +192,17 @@ public class OpenKeyboardEngine {
     public func reset() {
         buffer = ""
         lastOutput = ""
+        history.removeAll()
     }
 
-    public func setBufferAndOutput(_ keySeq: String, output: String) {
+    public func setBufferAndOutput(_ keySeq: String, output: String, pushPrevious: Bool = false) {
+        if pushPrevious {
+            if !buffer.isEmpty && !lastOutput.isEmpty {
+                pushHistory(buffer, lastOutput)
+            }
+        } else {
+            history.removeAll()
+        }
         buffer = keySeq
         lastOutput = output
     }

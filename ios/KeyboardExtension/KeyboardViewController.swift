@@ -150,7 +150,7 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         let isMultiOrNonAscii = text.count > 1 || (text.unicodeScalars.first?.value ?? 0) > 127
         if isMultiOrNonAscii, let matchingSeq = eng.findKeySequenceForOutput(text, layer: layer), matchingSeq.count > 1 {
             textDocumentProxy.insertText(text)
-            eng.setBufferAndOutput(matchingSeq, output: text)
+            eng.setBufferAndOutput(matchingSeq, output: text, pushPrevious: true)
             viewState.currentBufferText = matchingSeq
             return
         }
