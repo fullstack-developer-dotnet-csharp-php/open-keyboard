@@ -93,16 +93,24 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
     }
 
+    private var activeKeymapId: String = "English"
+    private var activeLanguage: String = "English"
+    private var currentWordPrefix = StringBuilder()
+
     fun reloadEngine() {
         val activeParsed = repository.loadActiveKeymap()
+        activeKeymapId = activeParsed.info.id
+        activeLanguage = activeParsed.info.language
         engine = OpenKeyboardEngine(activeParsed)
+        val (eRow1, eRow2, eRow3) = repository.getCustomEmojiRows()
         keyboardView?.let { kv ->
             kv.engine = engine
             kv.layoutName = activeParsed.info.keyboard
             kv.currentBufferText = ""
             kv.resetShift()
             kv.showThirdText = repository.isThirdTextEnabled()
-            kv.isSuggestionsEnabled = repository.isSuggestionsEnabled(activeParsed.info.id, activeParsed.info.language)
+            kv.isSuggestionsEnabled = repository.isSuggestionsEnabled(activeKeymapId, activeLanguage)
+            kv.setCustomEmojis(eRow1, eRow2, eRow3)
             updateKeyboardLayoutList()
         }
         currentWordPrefix.clear()
@@ -121,7 +129,32 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
     }
 
-    private var currentWordPrefix = StringBuilder()
+    private fun extractTrailingWord(textBefore: CharSequence?): String {
+        if (textBefore.isNullOrEmpty()) return ""
+        var i = textBefore.length
+        while (i > 0) {
+            val cp = Character.codePointBefore(textBefore, i)
+            val charCount = Character.charCount(cp)
+            val type = Character.getType(cp)
+            val isWordChar = Character.isLetter(cp) ||
+                type == Character.NON_SPACING_MARK.toInt() ||
+                type == Character.COMBINING_SPACING_MARK.toInt() ||
+                type == Character.ENCLOSING_MARK.toInt() ||
+                (cp in 0x0B80..0x0BFF) ||
+                cp == '\''.code
+            if (!isWordChar) break
+            i -= charCount
+        }
+        return textBefore.subSequence(i, textBefore.length).toString()
+    }
+
+    private fun commitLearnedPrefix() {
+        val word = currentWordPrefix.toString().trim()
+        if (word.length >= 2) {
+            suggestionManager.learnWord(word, activeLanguage, isExplicitPick = false)
+        }
+        currentWordPrefix.clear()
+    }
 
     private fun updateSuggestions() {
         val kv = keyboardView ?: return
@@ -136,8 +169,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             return
         }
 
-        val activeKeymap = repository.loadActiveKeymap()
-        val avoid = !repository.isSuggestionsEnabled(activeKeymap.info.id, activeKeymap.info.language)
+        val avoid = !repository.isSuggestionsEnabled(activeKeymapId, activeLanguage)
         if (avoid) {
             kv.currentSuggestions = emptyList()
             return
@@ -145,7 +177,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
         val results = suggestionManager.getSuggestions(
             prefix = prefix,
-            language = activeKeymap.info.language,
+            language = activeLanguage,
             isEnglishLayout = kv.isEnglishLayout,
             avoidSuggestions = avoid
         )
@@ -154,12 +186,24 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     override fun onSuggestion(suggestion: String) {
         val ic = currentInputConnection ?: return
-        val prefixLen = currentWordPrefix.length
-        if (prefixLen > 0) {
-            ic.deleteSurroundingText(prefixLen, 0)
+        val cleanWord = suggestion.trim()
+        if (cleanWord.isEmpty()) return
+
+        ic.beginBatchEdit()
+        try {
+            val prefixLen = currentWordPrefix.length
+            if (prefixLen > 0) {
+                ic.deleteSurroundingText(prefixLen, 0)
+            }
+            ic.commitText("$cleanWord ", 1)
+        } finally {
+            ic.endBatchEdit()
         }
-        ic.commitText(suggestion + " ", 1)
+
+        suggestionManager.learnWord(cleanWord, activeLanguage, isExplicitPick = true)
+        engine?.reset()
         currentWordPrefix.clear()
+        keyboardView?.currentBufferText = ""
         keyboardView?.currentSuggestions = emptyList()
     }
 
@@ -185,8 +229,8 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
         // Direct commit for emojis and emoji mode
         if (keyboardView?.isEmojiMode == true || text.any { Character.isSurrogate(it) }) {
+            commitLearnedPrefix()
             eng.reset()
-            currentWordPrefix.clear()
             keyboardView?.currentSuggestions = emptyList()
             keyboardView?.currentBufferText = ""
             ic.commitText(text, 1)
@@ -198,11 +242,11 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             eng.reset()
             keyboardView?.currentBufferText = ""
             ic.commitText(text, 1)
-            if (text.all { it.isLetter() }) {
+            if (text.all { it.isLetter() || it == '\'' }) {
                 currentWordPrefix.append(text)
                 updateSuggestions()
             } else {
-                currentWordPrefix.clear()
+                commitLearnedPrefix()
                 keyboardView?.currentSuggestions = emptyList()
             }
             return
@@ -225,33 +269,63 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             return
         }
 
-        for (ch in text) {
-            val res = eng.handleKeyPress(ch, currentLayer)
-            if (res.deleteCount > 0) {
-                ic.deleteSurroundingText(res.deleteCount, 0)
-                if (currentWordPrefix.length >= res.deleteCount) {
-                    currentWordPrefix.delete(currentWordPrefix.length - res.deleteCount, currentWordPrefix.length)
+        ic.beginBatchEdit()
+        try {
+            for (ch in text) {
+                val res = eng.handleKeyPress(ch, currentLayer)
+                if (res.deleteCount > 0) {
+                    ic.deleteSurroundingText(res.deleteCount, 0)
+                    val delLen = minOf(res.deleteCount, currentWordPrefix.length)
+                    if (delLen > 0) {
+                        currentWordPrefix.delete(currentWordPrefix.length - delLen, currentWordPrefix.length)
+                    }
                 }
+                if (res.insertText.isNotEmpty()) {
+                    ic.commitText(res.insertText, 1)
+                    val isWordPiece = res.insertText.any { c ->
+                        val type = Character.getType(c)
+                        c.isLetter() ||
+                            type == Character.NON_SPACING_MARK.toInt() ||
+                            type == Character.COMBINING_SPACING_MARK.toInt() ||
+                            c.code in 0x0B80..0x0BFF
+                    }
+                    if (isWordPiece) {
+                        currentWordPrefix.append(res.insertText)
+                    } else {
+                        commitLearnedPrefix()
+                    }
+                }
+                keyboardView?.currentBufferText = res.currentBuffer
             }
-            if (res.insertText.isNotEmpty()) {
-                ic.commitText(res.insertText, 1)
-                currentWordPrefix.append(res.insertText)
-            }
-            keyboardView?.currentBufferText = res.currentBuffer
+        } finally {
+            ic.endBatchEdit()
         }
         updateSuggestions()
+    }
+
+    private fun deleteSingleUnitBackward(ic: android.view.inputmethod.InputConnection) {
+        val before = ic.getTextBeforeCursor(16, 0)
+        if (before.isNullOrEmpty()) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            return
+        }
+        val len = before.length
+        var deleteCount = 1
+        val lastChar = before[len - 1]
+        if (lastChar == '\uFE0F' && len >= 2) {
+            // Emoji variation selector + base char / surrogate pair
+            deleteCount = if (Character.isLowSurrogate(before[len - 2]) && len >= 3) 3 else 2
+        } else if (Character.isLowSurrogate(lastChar) && len >= 2 && Character.isHighSurrogate(before[len - 2])) {
+            deleteCount = 2
+        }
+        if (!ic.deleteSurroundingText(deleteCount, 0)) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        }
     }
 
     override fun onBackspace() {
         val ic = currentInputConnection ?: return
         val eng = engine ?: return
-
-        if (currentWordPrefix.isNotEmpty()) {
-            currentWordPrefix.deleteCharAt(currentWordPrefix.length - 1)
-            updateSuggestions()
-        } else {
-            keyboardView?.currentSuggestions = emptyList()
-        }
 
         val currentLayer = when (keyboardView?.shiftMode) {
             KeyboardView.ShiftMode.CAPS_ENGLISH -> "CapsEnglish"
@@ -260,23 +334,42 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
 
         val res = eng.handleBackspace(currentLayer)
-        if (res.deleteCount == 1 && res.insertText.isEmpty() && res.currentBuffer.isEmpty()) {
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        ic.beginBatchEdit()
+        try {
+            if (res.deleteCount == 1 && res.insertText.isEmpty() && res.currentBuffer.isEmpty()) {
+                deleteSingleUnitBackward(ic)
+            } else {
+                if (res.deleteCount > 0) {
+                    ic.deleteSurroundingText(res.deleteCount, 0)
+                }
+                if (res.insertText.isNotEmpty()) {
+                    ic.commitText(res.insertText, 1)
+                }
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
+
+        keyboardView?.currentBufferText = res.currentBuffer
+        if (res.currentBuffer.isEmpty()) {
+            currentWordPrefix.clear()
+            currentWordPrefix.append(extractTrailingWord(ic.getTextBeforeCursor(40, 0)))
         } else {
-            if (res.deleteCount > 0) {
-                ic.deleteSurroundingText(res.deleteCount, 0)
+            val delLen = minOf(res.deleteCount, currentWordPrefix.length)
+            if (delLen > 0) {
+                currentWordPrefix.delete(currentWordPrefix.length - delLen, currentWordPrefix.length)
             }
             if (res.insertText.isNotEmpty()) {
-                ic.commitText(res.insertText, 1)
+                currentWordPrefix.append(res.insertText)
             }
         }
-        keyboardView?.currentBufferText = res.currentBuffer
+        updateSuggestions()
     }
 
     override fun onSpace() {
         val ic = currentInputConnection ?: return
+        commitLearnedPrefix()
         engine?.reset()
-        currentWordPrefix.clear()
         keyboardView?.currentSuggestions = emptyList()
         keyboardView?.currentBufferText = ""
         ic.commitText(" ", 1)
@@ -284,8 +377,8 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     override fun onEnter() {
         val ic = currentInputConnection ?: return
+        commitLearnedPrefix()
         engine?.reset()
-        currentWordPrefix.clear()
         keyboardView?.currentSuggestions = emptyList()
         keyboardView?.currentBufferText = ""
 

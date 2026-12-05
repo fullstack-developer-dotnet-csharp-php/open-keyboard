@@ -254,8 +254,8 @@ class KeyboardView @JvmOverloads constructor(
                 delRepeatCount++
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 listener?.onBackspace()
-                // Gboard continuous repeat deletion: starts at 50ms, accelerates to 30ms after 20 deletions
-                val interval = if (delRepeatCount > 20) 30L else 50L
+                // Gboard accelerated repeat deletion: starts at 45ms, accelerates to 22ms after 12 deletions
+                val interval = if (delRepeatCount > 12) 22L else 45L
                 keyHandler.postDelayed(this, interval)
             }
         }
@@ -271,13 +271,24 @@ class KeyboardView @JvmOverloads constructor(
                 computeKeyLayout()
                 invalidate()
             } else if (pk.type == KeyType.NORMAL && pk.code.length == 1) {
-                val customLong = engine?.getLongPressChar(pk.code[0])
-                val longChar = customLong ?: thirdTextMap[pk.code.lowercase()]
-                if (longChar != null) {
+                val ch = pk.code[0]
+                val lowerCode = pk.code.lowercase()
+                val customLong = engine?.getLongPressChar(ch)
+                val isPulliKey = (shiftMode == ShiftMode.BASE && !isSymbols && !isEmoji && engine?.getBadgeForChar(ch) == "\u25CC\u0BCD")
+                if (customLong == null && isPulliKey && currentBufferText.isNotEmpty() && engine?.hasKeyMapping(currentBufferText + lowerCode) == true) {
+                    // Holding the pulli key (e.g. 'g' in Tamil 26DT) while composing places the dot cleanly
                     isLongPressTriggered = true
                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    listener?.onKeyText(longChar)
+                    listener?.onKeyText(lowerCode)
                     invalidate()
+                } else {
+                    val longChar = customLong ?: thirdTextMap[lowerCode]
+                    if (longChar != null) {
+                        isLongPressTriggered = true
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        listener?.onKeyText(longChar)
+                        invalidate()
+                    }
                 }
             }
         }
@@ -358,10 +369,20 @@ class KeyboardView @JvmOverloads constructor(
     private val symbolRow2 = listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
     private val symbolRow3 = listOf("*", "\"", "'", ":", ";", "!", "?")
 
-    // Smiley / Emoji Rows
-    private val emojiRow1 = listOf("😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥")
-    private val emojiRow2 = listOf("🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨")
-    private val emojiRow3 = listOf("🤝", "🙌", "💐", "💯", "💪", "🤔", "👌")
+    // Smiley / Emoji Rows (customizable from settings)
+    private var emojiRow1 = listOf("😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥")
+    private var emojiRow2 = listOf("🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨")
+    private var emojiRow3 = listOf("🤝", "🙌", "💐", "💯", "💪", "🤔", "👌")
+
+    fun setCustomEmojis(row1: List<String>, row2: List<String>, row3: List<String>) {
+        if (row1.isNotEmpty()) emojiRow1 = row1
+        if (row2.isNotEmpty()) emojiRow2 = row2
+        if (row3.isNotEmpty()) emojiRow3 = row3
+        if (isEmoji) {
+            computeKeyLayout()
+            invalidate()
+        }
+    }
 
     private val headerRect = RectF()
     private val suggestionRects = Array(3) { RectF() }
@@ -1158,8 +1179,8 @@ class KeyboardView @JvmOverloads constructor(
                         delRepeatCount = 0
                         // Continuous Gboard backspace: Delete 1 immediately on down
                         listener?.onBackspace()
-                        // Start repeating continuous deletion after 380ms
-                        keyHandler.postDelayed(delRepeatRunnable, 380)
+                        // Start repeating continuous deletion after 300ms
+                        keyHandler.postDelayed(delRepeatRunnable, 300)
                     } else if (key.type == KeyType.NORMAL && key.code.length == 1) {
                         // Start long-press timer for Sanskrit / Number / Symbol hints
                         keyHandler.postDelayed(keyLongPressRunnable, 400)

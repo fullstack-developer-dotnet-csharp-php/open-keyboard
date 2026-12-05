@@ -684,6 +684,92 @@ async function typeKeySequence(page, keys) {
   await page.screenshot({ path: path.join(artDir, 'test_tamil99_verified.png') });
   console.log('✓ Verified Official Tamil 99 12-11-8-7 layout and full typing rules (வணக்கம், ல்ல, லல, ந்த)!');
 
+  // 12. Verifying: Hold/Long-Press 'g' to place dot, Custom Emojis, Backspace Emoji, Tamil Learning Suggestions & Attribution Link
+  console.log('\n12. Verifying: Hold g dot, Custom Emojis, Backspace, Tamil Learning Suggestions & Developer Link');
+  await page.selectOption('#keymapSelect', 'Tamil 26DT.xml');
+  await page.waitForTimeout(300);
+
+  // 12a. Hold/long-press 'g' after consonant 'a' -> த், and after long-press 'y' (ஜ) -> ஜ்
+  await page.click('#btnClear');
+  const kA = page.locator('.gboard-key:has(.key-hint-badge:text-is("a"))').first();
+  const kG = page.locator('.gboard-key:has(.key-hint-badge:text-is("g"))').first();
+  const kY = page.locator('.gboard-key:has(.key-hint-badge:text-is("y"))').first();
+  await kA.click();
+  await page.waitForTimeout(60);
+  const gBoxHold = await kG.boundingBox();
+  await page.mouse.move(gBoxHold.x + gBoxHold.width / 2, gBoxHold.y + gBoxHold.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  let holdGOut = await page.inputValue('#editor');
+  if (holdGOut !== 'த்') throw new Error(`Expected 'a' + hold 'g' -> 'த்', got '${holdGOut}'`);
+
+  await page.click('#btnClear');
+  const yBoxHold = await kY.boundingBox();
+  await page.mouse.move(yBoxHold.x + yBoxHold.width / 2, yBoxHold.y + yBoxHold.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  await page.mouse.move(gBoxHold.x + gBoxHold.width / 2, gBoxHold.y + gBoxHold.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  holdGOut = await page.inputValue('#editor');
+  if (holdGOut !== 'ஜ்') throw new Error(`Expected long-press 'y' + hold 'g' -> 'ஜ்', got '${holdGOut}'`);
+  console.log('✓ Verified holding g after consonant & Sanskrit places dot cleanly!');
+
+  // 12b. Tamil word suggestion + user behavior learning + Backspace
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['e', 'l', 't', 't', 'y']); // ச + ெ + ன + ன + ை -> சென்னை (wait in DT: e=ச, el=செ, t=ன, tg=ன், t=ன, ty=னை)
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['e', 'l', 't', 'g', 't', 'y']);
+  const customTamilWord = await page.inputValue('#editor');
+  if (customTamilWord !== 'சென்னை') throw new Error(`Expected 'சென்னை', got '${customTamilWord}'`);
+  await page.locator('.gboard-key.space').click();
+  await page.waitForTimeout(80);
+  // Now type prefix 'சென்' -> 'சென்னை' should appear in suggestion strip!
+  await typeKeySequence(page, ['e', 'l', 't', 'g']);
+  await page.waitForTimeout(80);
+  const sugTexts = [
+    await page.textContent('#sug1'),
+    await page.textContent('#sug2'),
+    await page.textContent('#sug3')
+  ];
+  console.log('Tamil learned suggestions for சென் ->', sugTexts);
+  if (!sugTexts.includes('சென்னை')) throw new Error(`Expected learned Tamil word 'சென்னை' in suggestions, got ${JSON.stringify(sugTexts)}`);
+
+  // 12c. Customize Emojis & single-tap Backspace deletes surrogate emoji cleanly
+  await page.fill('#emojiCustomInput', '🪔 🌺 🚀 😀 😂 😍 🥰 😎 😊 🙏 👍 ❤️ 🔥 🤣 😅 😋 😘 🤩 🥳 👏 🎉 ✨ 🤝 🙌 💐 💯');
+  await page.click('#btnSaveEmojis');
+  await page.waitForTimeout(100);
+  await page.locator('.gboard-key:has-text("😊")').click();
+  await page.waitForTimeout(100);
+  await page.click('#btnClear');
+  const firstCustomEmoji = page.locator('.gboard-row:nth-child(1) .gboard-key').first();
+  if ((await firstCustomEmoji.textContent()) !== '🪔') {
+    throw new Error(`Expected custom emoji '🪔', got '${await firstCustomEmoji.textContent()}'`);
+  }
+  await firstCustomEmoji.click();
+  await page.waitForTimeout(80);
+  if ((await page.inputValue('#editor')) !== '🪔') throw new Error('Failed to insert custom emoji 🪔');
+  await page.locator('.gboard-key.del').click();
+  await page.waitForTimeout(80);
+  if ((await page.inputValue('#editor')) !== '') throw new Error('Backspace did not cleanly delete surrogate emoji in 1 tap!');
+  await page.click('#btnResetEmojis');
+  await page.waitForTimeout(80);
+  console.log('✓ Verified Custom Emojis, surrogate-safe Backspace, and adaptive Tamil suggestions!');
+
+  // 12d. Developer Attribution Link
+  const linkHref = await page.getAttribute('footer a', 'href');
+  const footerText = (await page.textContent('footer')).replace(/\s+/g, ' ').trim();
+  if (linkHref !== 'https://www.linkedin.com/in/fullstack-developer-dotnet-csharp-php/' || !footerText.includes('Developed and maintained By Kavin Tech Services')) {
+    throw new Error(`Developer attribution mismatch: '${footerText}' -> '${linkHref}'`);
+  }
+  console.log('✓ Verified Developer Attribution link cleanly!');
+
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');
 })();

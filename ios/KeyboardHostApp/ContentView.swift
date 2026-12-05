@@ -114,6 +114,21 @@ struct ContentView: View {
                         }
                     }
                 }
+
+                Section {
+                    if let url = URL(string: "https://www.linkedin.com/in/fullstack-developer-dotnet-csharp-php/") {
+                        Link(destination: url) {
+                            HStack {
+                                Spacer()
+                                Text("Developed and maintained By Kavin Tech Services")
+                                    .font(.footnote)
+                                    .foregroundColor(.blue)
+                                    .multilineTextAlignment(.center)
+                                Spacer()
+                            }
+                        }
+                    }
+                }
             }
             .listStyle(InsetGroupedListStyle())
             .navigationTitle("Open Keyboard")

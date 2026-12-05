@@ -603,4 +603,16 @@ class OpenKeyboardEngineTest {
         assertEquals("௧", typeT99Word("1~"))
         assertEquals("ா", typeT99Word("^q"))
     }
+
+    @Test
+    fun testHoldDotGuardMappingsInTamil26DT() {
+        val stream = java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/Tamil 26DT.xml").inputStream()
+        val parsed = OpenXmlParser.parse(stream, "Tamil 26DT.xml")
+        val engine = OpenKeyboardEngine(parsed)
+
+        // Verify hasKeyMapping for hold-'g' dot placement after consonant and Sanskrit stem
+        assertEquals(true, engine.hasKeyMapping("a" + "g"))
+        assertEquals(true, engine.hasKeyMapping("\u00B7y" + "g"))
+        assertEquals(true, engine.hasKeyMapping("h" + "g"))
+    }
 }

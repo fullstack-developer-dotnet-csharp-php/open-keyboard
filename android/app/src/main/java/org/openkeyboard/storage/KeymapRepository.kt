@@ -37,7 +37,14 @@ class KeymapRepository(private val context: Context) {
         private const val PREF_SHOW_THIRD_TEXT = "pref_show_third_text"
         private const val PREF_GLOBAL_SUGGESTIONS = "pref_global_suggestions"
         private const val PREF_PREFIX_SUGGESTIONS_KEYMAP = "pref_suggestions_keymap_"
+        private const val PREF_CUSTOM_EMOJIS = "pref_custom_emojis_v1"
         private const val DEFAULT_KEYMAP_ID = "English"
+
+        val DEFAULT_EMOJIS = listOf(
+            "😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥",
+            "🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨",
+            "🤝", "🙌", "💐", "💯", "💪", "🤔", "👌"
+        )
 
         @Volatile
         private var instance: KeymapRepository? = null
@@ -308,5 +315,63 @@ class KeymapRepository(private val context: Context) {
     fun setSuggestionsEnabled(keymapId: String, enabled: Boolean) {
         val prefKey = PREF_PREFIX_SUGGESTIONS_KEYMAP + keymapId
         prefs.edit().putBoolean(prefKey, enabled).apply()
+    }
+
+    // --- Custom Emoji Rows ---
+
+    fun parseEmojiClusters(raw: String): List<String> {
+        val cleaned = raw.trim()
+        if (cleaned.isEmpty()) return emptyList()
+        if (cleaned.contains("\t")) {
+            return cleaned.split("\t").map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        val clusters = mutableListOf<String>()
+        val it = java.text.BreakIterator.getCharacterInstance()
+        it.setText(cleaned)
+        var start = it.first()
+        var end = it.next()
+        while (end != java.text.BreakIterator.DONE) {
+            val token = cleaned.substring(start, end).trim()
+            if (token.isNotEmpty()) {
+                clusters.add(token)
+            }
+            start = end
+            end = it.next()
+        }
+        return clusters
+    }
+
+    fun getCustomEmojisList(): List<String> {
+        val saved = prefs.getString(PREF_CUSTOM_EMOJIS, null)
+        if (!saved.isNullOrBlank()) {
+            val parsed = parseEmojiClusters(saved)
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return DEFAULT_EMOJIS
+    }
+
+    fun getCustomEmojiRows(): Triple<List<String>, List<String>, List<String>> {
+        val list = getCustomEmojisList()
+        val padded = if (list.size >= 3) list else DEFAULT_EMOJIS
+        val r1 = padded.take(10)
+        val rem1 = padded.drop(10)
+        val r2 = if (rem1.isNotEmpty()) rem1.take(9) else DEFAULT_EMOJIS.slice(10..18)
+        val rem2 = rem1.drop(9)
+        val r3 = if (rem2.isNotEmpty()) rem2.take(7) else DEFAULT_EMOJIS.slice(19..25)
+        return Triple(r1, r2, r3)
+    }
+
+    fun saveCustomEmojis(rawInput: String): List<String> {
+        val parsed = parseEmojiClusters(rawInput).take(26)
+        if (parsed.isEmpty()) {
+            resetCustomEmojis()
+            return DEFAULT_EMOJIS
+        }
+        prefs.edit().putString(PREF_CUSTOM_EMOJIS, parsed.joinToString("\t")).apply()
+        return parsed
+    }
+
+    fun resetCustomEmojis() {
+        prefs.edit().remove(PREF_CUSTOM_EMOJIS).apply()
     }
 }

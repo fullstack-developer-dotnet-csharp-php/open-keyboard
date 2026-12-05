@@ -403,6 +403,21 @@
       <div id="layoutDropdown" class="layout-dropdown-menu" style="display:none; position:absolute; bottom:52px; left:75px; z-index:999;"></div>
       <div class="gboard-body" id="keyboardBody"></div>
     </div>
+
+    <!-- Customize Emojis & Footer -->
+    <div class="card" style="margin-top:16px;">
+      <label for="emojiCustomInput">Customize Emojis (up to 26 emojis)</label>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <input type="text" id="emojiCustomInput" value="😀 😂 😍 🥰 😎 😊 🙏 👍 ❤️ 🔥 🤣 😅 😋 😘 🤩 🥳 👏 🎉 ✨ 🤝 🙌 💐 💯 💪 🤔 👌" style="flex:1;">
+        <button class="action-btn" id="btnSaveEmojis">💾 Save Emojis</button>
+        <button class="action-btn" id="btnResetEmojis">↺ Reset</button>
+      </div>
+    </div>
+
+    <footer style="text-align:center; color:#8E918F; font-size:13px; padding:12px 0 24px;">
+      Developed and maintained By
+      <a href="https://www.linkedin.com/in/fullstack-developer-dotnet-csharp-php/" target="_blank" rel="noopener noreferrer" style="color:#A8C7FA; font-weight:600; text-decoration:underline;">Kavin Tech Services</a>
+    </footer>
   </div>
 
   <script src="bundled_keymaps.js"></script>
@@ -674,9 +689,103 @@
     const symRow2 = ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"];
     const symRow3 = ["*", "\"", "'", ":", ";", "!", "?"];
 
-    const emojiRow1 = ["😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥"];
-    const emojiRow2 = ["🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨"];
-    const emojiRow3 = ["🤝", "🙌", "💐", "💯", "💪", "🤔", "👌"];
+    const defaultEmojis = [
+      "😀", "😂", "😍", "🥰", "😎", "😊", "🙏", "👍", "❤️", "🔥",
+      "🤣", "😅", "😋", "😘", "🤩", "🥳", "👏", "🎉", "✨",
+      "🤝", "🙌", "💐", "💯", "💪", "🤔", "👌"
+    ];
+    let emojiRow1 = defaultEmojis.slice(0, 10);
+    let emojiRow2 = defaultEmojis.slice(10, 19);
+    let emojiRow3 = defaultEmojis.slice(19, 26);
+
+    function splitGraphemes(raw) {
+      const clean = (raw || "").trim();
+      if (!clean) return [];
+      if (typeof Intl !== "undefined" && Intl.Segmenter) {
+        const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+        return Array.from(seg.segment(clean), s => s.segment.trim()).filter(Boolean);
+      }
+      return clean.split(/\s+/).filter(Boolean);
+    }
+
+    function applyCustomEmojiList(list) {
+      const final = (list && list.length >= 3) ? list.slice(0, 26) : defaultEmojis;
+      emojiRow1 = final.slice(0, 10);
+      emojiRow2 = final.slice(10, 19).length ? final.slice(10, 19) : defaultEmojis.slice(10, 19);
+      emojiRow3 = final.slice(19, 26).length ? final.slice(19, 26) : defaultEmojis.slice(19, 26);
+      const inp = document.getElementById("emojiCustomInput");
+      if (inp) inp.value = final.join(" ");
+    }
+
+    (function loadSavedEmojis() {
+      try {
+        const saved = localStorage.getItem("open_keyboard_custom_emojis");
+        if (saved) applyCustomEmojiList(splitGraphemes(saved));
+      } catch (_) {}
+    })();
+
+    const simTamilWords = [
+      "வணக்கம்", "தமிழ்", "நன்றி", "இந்த", "ஒரு", "நான்", "நீ", "அவர்", "நாம்", "நீங்கள்",
+      "வேண்டும்", "இல்லை", "இருக்கிறது", "உள்ளது", "நல்ல", "பெரிய", "நேரம்", "இடம்", "நாடு",
+      "அம்மா", "அப்பா", "எப்படி", "நலமா", "காலை", "மாலை", "இன்று", "நாளை", "பழம்", "மழை"
+    ];
+    const simEnglishWords = [
+      "the", "and", "that", "have", "for", "with", "this", "from", "they", "please", "thank", "welcome", "keyboard", "hello", "world"
+    ];
+    const simLearnedTamil = new Map();
+    const simLearnedEnglish = new Map();
+
+    function learnSimWord(word, isExplicit = false) {
+      const clean = (word || "").trim();
+      if (clean.length < 2) return;
+      const isTamil = /[\u0B80-\u0BFF]/.test(clean);
+      const delta = isExplicit ? 3 : 1;
+      if (isTamil) {
+        simLearnedTamil.set(clean, (simLearnedTamil.get(clean) || 0) + delta);
+      } else if (/^[a-zA-Z']+$/.test(clean)) {
+        const low = clean.toLowerCase();
+        simLearnedEnglish.set(low, (simLearnedEnglish.get(low) || 0) + delta);
+      }
+    }
+
+    function getTrailingWordPrefix() {
+      const pos = editor.selectionStart || 0;
+      const before = editor.value.substring(0, pos);
+      const m = before.match(/([\u0B80-\u0BFF]+|[a-zA-Z']+)$/);
+      return m ? m[1] : "";
+    }
+
+    function updateSimSuggestions() {
+      const s1 = document.getElementById("sug1");
+      const s2 = document.getElementById("sug2");
+      const s3 = document.getElementById("sug3");
+      if (!s1 || !s2 || !s3) return;
+      const prefix = getTrailingWordPrefix();
+      if (!isSuggestionsEnabled || !prefix) {
+        s1.textContent = ",";
+        s2.textContent = (currentParsed && currentParsed.keyboard) ? currentParsed.keyboard : "English";
+        s3.textContent = ".";
+        return;
+      }
+      const isTamil = /[\u0B80-\u0BFF]/.test(prefix) || (currentParsed && currentParsed.language === "Tamil");
+      const learnedMap = isTamil ? simLearnedTamil : simLearnedEnglish;
+      const staticList = isTamil ? simTamilWords : simEnglishWords;
+      const normPrefix = isTamil ? prefix : prefix.toLowerCase();
+
+      const learned = Array.from(learnedMap.entries())
+        .filter(([w]) => w.startsWith(normPrefix))
+        .sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)
+        .map(([w]) => w);
+
+      const results = [];
+      for (const w of learned) { if (!results.includes(w) && results.length < 3) results.push(w); }
+      for (const w of staticList) { if (w.startsWith(normPrefix) && !results.includes(w) && results.length < 3) results.push(w); }
+
+      s1.textContent = results[0] || "";
+      s2.textContent = results[1] || prefix;
+      s3.textContent = results[2] || "";
+      if (results.length === 1) { s1.textContent = ""; s2.textContent = results[0]; s3.textContent = ""; }
+    }
 
     function initKeymaps() {
       const maps = window.BUNDLED_KEYMAPS || (typeof BUNDLED_KEYMAPS !== 'undefined' ? BUNDLED_KEYMAPS : null);
@@ -866,12 +975,12 @@
           delInterval = setInterval(() => {
             delCount++;
             applyBackspace();
-            if (delCount > 20 && delInterval) {
+            if (delCount > 12 && delInterval) {
               clearInterval(delInterval);
-              delInterval = setInterval(() => applyBackspace(), 30);
+              delInterval = setInterval(() => applyBackspace(), 22);
             }
-          }, 50);
-        }, 380);
+          }, 42);
+        }, 300);
       };
       const stopDel = () => {
         clearTimeout(delTimer);
@@ -1033,7 +1142,13 @@
           const customLong = (currentParsed && currentParsed.longPressMappings)
             ? currentParsed.longPressMappings.get(char.toLowerCase())
             : null;
-          if (customLong) {
+          const badge = (currentParsed && currentParsed.singleCharBadges)
+            ? currentParsed.singleCharBadges.get(char.toLowerCase())
+            : null;
+          const isPulliKey = (shiftMode === 'BASE' && !isSymbols && !isEmoji && badge === '\u25CC\u0BCD');
+          if (!customLong && isPulliKey && engine && engine.buffer && engine.getMatch(engine.buffer + char.toLowerCase()) !== null) {
+            applyChar(char.toLowerCase());
+          } else if (customLong) {
             applyChar(customLong);
           } else if (thirdTextSymbols[char.toLowerCase()]) {
             applyChar(thirdTextSymbols[char.toLowerCase()]);
@@ -1063,8 +1178,18 @@
     }
 
     function applyChar(ch) {
+      if (ch === " " || ch === "\n") {
+        learnSimWord(getTrailingWordPrefix(), false);
+        if (engine) engine.reset();
+        insertText(0, ch);
+        lblBuffer.textContent = "";
+        updateSimSuggestions();
+        return;
+      }
+
       const isEnglish = (currentParsed && (currentParsed.language === "English" || currentParsed.keyboard === "English"));
       if (isEnglish) {
+        if (!/[a-zA-Z']/.test(ch)) learnSimWord(getTrailingWordPrefix(), false);
         if (engine) engine.reset();
         insertText(0, ch);
         lblBuffer.textContent = "";
@@ -1072,12 +1197,15 @@
           shiftMode = 'BASE';
           renderGboard();
         }
+        updateSimSuggestions();
         return;
       }
       if (isEmoji || shiftMode === 'CAPS_ENGLISH' || shiftMode === 'SMALL_ENGLISH') {
+        if (isEmoji) learnSimWord(getTrailingWordPrefix(), false);
         if (engine) engine.reset();
         insertText(0, ch);
         lblBuffer.textContent = "";
+        updateSimSuggestions();
         return;
       }
       if (!engine) return;
@@ -1097,6 +1225,7 @@
           engine.buffer = bestSeq;
           engine.lastOutput = ch;
           if (lblBuffer) lblBuffer.textContent = `[${bestSeq}]`;
+          updateSimSuggestions();
           return;
         }
       }
@@ -1104,13 +1233,30 @@
       const res = engine.handleKey(ch);
       insertText(res.deleteCount, res.insertText);
       lblBuffer.textContent = res.buffer ? `[${res.buffer}]` : "";
+      updateSimSuggestions();
     }
 
     function applyBackspace() {
       if (!engine) return;
       const res = engine.handleBackspace();
-      insertText(res.deleteCount, res.insertText);
+      if (res.deleteCount === 1 && res.insertText === "" && res.buffer === "") {
+        const start = editor.selectionStart || 0;
+        const before = editor.value.substring(0, start);
+        let del = 1;
+        if (before.endsWith("\uFE0F") && before.length >= 2) {
+          const code = before.charCodeAt(before.length - 2);
+          del = (code >= 0xDC00 && code <= 0xDFFF && before.length >= 3) ? 3 : 2;
+        } else if (before.length >= 2) {
+          const c = before.charCodeAt(before.length - 1);
+          const p = before.charCodeAt(before.length - 2);
+          if (c >= 0xDC00 && c <= 0xDFFF && p >= 0xD800 && p <= 0xDBFF) del = 2;
+        }
+        insertText(del, "");
+      } else {
+        insertText(res.deleteCount, res.insertText);
+      }
       lblBuffer.textContent = res.buffer ? `[${res.buffer}]` : "";
+      updateSimSuggestions();
     }
 
     function insertText(delCount, text) {
@@ -1268,8 +1414,39 @@
       editor.value = "";
       if (engine) engine.reset();
       lblBuffer.textContent = "";
+      updateSimSuggestions();
       editor.focus();
     };
+
+    document.getElementById("btnSaveEmojis").onclick = () => {
+      const raw = document.getElementById("emojiCustomInput").value;
+      const parsed = splitGraphemes(raw);
+      applyCustomEmojiList(parsed);
+      try { localStorage.setItem("open_keyboard_custom_emojis", parsed.slice(0, 26).join(" ")); } catch (_) {}
+      renderGboard();
+    };
+
+    document.getElementById("btnResetEmojis").onclick = () => {
+      applyCustomEmojiList(defaultEmojis);
+      try { localStorage.removeItem("open_keyboard_custom_emojis"); } catch (_) {}
+      renderGboard();
+    };
+
+    ["sug1", "sug2", "sug3"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.onclick = () => {
+          const val = (el.textContent || "").trim();
+          const curPrefix = getTrailingWordPrefix();
+          if (!val || !curPrefix) return;
+          learnSimWord(val, true);
+          if (engine) engine.reset();
+          insertText(curPrefix.length, val + " ");
+          lblBuffer.textContent = "";
+          updateSimSuggestions();
+        };
+      }
+    });
 
     initKeymaps();
   </script>
