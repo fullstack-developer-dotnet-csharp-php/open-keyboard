@@ -330,6 +330,39 @@ class KeyboardView @JvmOverloads constructor(
     private val KEY_V_MARGIN_DP = 4.5f
     private val KEY_CORNER_RADIUS_DP = 8f
 
+    private fun isLandscapeScreen(): Boolean {
+        val cfg = resources.configuration
+        if (cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return true
+        val dm = resources.displayMetrics
+        return dm.widthPixels > dm.heightPixels
+    }
+
+    private fun isTabletScreen(): Boolean {
+        return resources.configuration.smallestScreenWidthDp >= 600
+    }
+
+    private fun effectiveHeaderHeightDp(): Float {
+        return when {
+            isLandscapeScreen() && !isTabletScreen() -> 34f
+            isTabletScreen() -> 42f
+            else -> HEADER_HEIGHT_DP
+        }
+    }
+
+    private fun effectiveTargetHeightDp(withHeader: Boolean): Float {
+        val dm = resources.displayMetrics
+        val screenHdp = dm.heightPixels / dm.density
+        val tablet = isTabletScreen()
+        val landscape = isLandscapeScreen()
+        val baseFullDp = when {
+            tablet && landscape -> (screenHdp * 0.38f).coerceIn(290f, 330f)
+            tablet -> (screenHdp * 0.30f).coerceIn(295f, 335f)
+            landscape -> (screenHdp * 0.44f).coerceIn(196f, 224f)
+            else -> (screenHdp * 0.34f).coerceIn(255f, 285f)
+        }
+        return if (withHeader) baseFullDp else (baseFullDp - effectiveHeaderHeightDp()).coerceAtLeast(155f)
+    }
+
     private val qwertyRow1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
     private val qwertyRow2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l")
     private val qwertyRow3 = listOf("z", "x", "c", "v", "b", "n", "m")
@@ -414,9 +447,17 @@ class KeyboardView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val density = resources.displayMetrics.density
-        val targetHeightDp = if (isSuggestionsEnabled) 275f else (275f - HEADER_HEIGHT_DP)
+        val targetHeightDp = effectiveTargetHeightDp(isSuggestionsEnabled)
         val targetHeight = (density * targetHeightDp).toInt()
         setMeasuredDimension(width, targetHeight)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        computeKeyLayout()
+        computeDropdownMenuRect()
+        requestLayout()
+        invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -492,7 +533,7 @@ class KeyboardView @JvmOverloads constructor(
         val dividerH = dp(6f)
         val padV = dp(6f)
         val totalContentH = padV * 2 + enabledKeymaps.size * itemH + dividerH + 3 * itemH
-        val headerOffset = if (isSuggestionsEnabled) dp(HEADER_HEIGHT_DP) else 0f
+        val headerOffset = if (isSuggestionsEnabled) dp(effectiveHeaderHeightDp()) else 0f
         val topLimit = headerOffset + dp(4f)
         val bottom = (langKeyRect.top - dp(4f)).coerceAtLeast(topLimit + dp(80f))
         val maxAvailH = (bottom - topLimit).coerceAtLeast(dp(80f))
@@ -545,27 +586,33 @@ class KeyboardView @JvmOverloads constructor(
 
     private fun computeKeyLayout() {
         keyRects.clear()
-        val totalW = width.toFloat()
+        val fullW = width.toFloat()
         val totalH = height.toFloat()
-        if (totalW <= 0 || totalH <= 0) return
+        if (fullW <= 0 || totalH <= 0) return
 
-        val headerH = if (isSuggestionsEnabled) dp(HEADER_HEIGHT_DP) else 0f
+        // Center keys ergonomically on ultra-wide tablets while background spans edge-to-edge
+        val maxContentW = dp(820f)
+        val totalW = fullW.coerceAtMost(maxContentW)
+        val xOrigin = (fullW - totalW) / 2f
+
+        val headerHeightDp = effectiveHeaderHeightDp()
+        val headerH = if (isSuggestionsEnabled) dp(headerHeightDp) else 0f
         val keyboardH = totalH - headerH
-        val hMargin = dp(KEY_H_MARGIN_DP)
-        val vMargin = dp(KEY_V_MARGIN_DP)
+        val hMargin = dp(if (isTabletScreen()) 5f else KEY_H_MARGIN_DP)
+        val vMargin = dp(if (isLandscapeScreen() && !isTabletScreen()) 3.5f else KEY_V_MARGIN_DP)
         val rowH = (keyboardH - 5 * vMargin) / 4f
 
         if (isSuggestionsEnabled) {
             // Top Header Rect (Dedicated for Text Suggestions!)
-            headerRect.set(0f, 0f, totalW, headerH)
+            headerRect.set(0f, 0f, fullW, headerH)
             val searchChipW = dp(36f)
-            searchHeaderRect.set(totalW - hMargin - searchChipW, dp(6f), totalW - hMargin, headerH - dp(6f))
+            searchHeaderRect.set(xOrigin + totalW - hMargin - searchChipW, dp(5f), xOrigin + totalW - hMargin, headerH - dp(5f))
 
             // Divide Suggestion Strip into 3 Slots
             val availSuggestW = totalW - (if (actionKeyType == ActionKeyType.SEARCH) searchChipW + 2 * hMargin else 2 * hMargin)
             val slotW = availSuggestW / 3f
             for (i in 0..2) {
-                suggestionRects[i].set(hMargin + i * slotW, 0f, hMargin + (i + 1) * slotW, headerH)
+                suggestionRects[i].set(xOrigin + hMargin + i * slotW, 0f, xOrigin + hMargin + (i + 1) * slotW, headerH)
             }
         } else {
             headerRect.setEmpty()
@@ -608,7 +655,7 @@ class KeyboardView @JvmOverloads constructor(
 
         // Row 1
         val r1TotalW = r1.size * keyW + (r1.size - 1).coerceAtLeast(0) * hMargin
-        val r1Indent = ((totalW - r1TotalW) / 2f).coerceAtLeast(hMargin)
+        val r1Indent = xOrigin + ((totalW - r1TotalW) / 2f).coerceAtLeast(hMargin)
         val y1Top = headerH + vMargin
         val y1Bottom = y1Top + rowH
         for (i in r1.indices) {
@@ -620,7 +667,7 @@ class KeyboardView @JvmOverloads constructor(
 
         // Row 2 - Automatically centered stagger matching activeGridCols!
         val r2TotalW = r2.size * keyW + (r2.size - 1).coerceAtLeast(0) * hMargin
-        val r2Indent = ((totalW - r2TotalW) / 2f).coerceAtLeast(hMargin)
+        val r2Indent = xOrigin + ((totalW - r2TotalW) / 2f).coerceAtLeast(hMargin)
         val y2Top = y1Bottom + vMargin
         val y2Bottom = y2Top + rowH
         for (i in r2.indices) {
@@ -641,7 +688,7 @@ class KeyboardView @JvmOverloads constructor(
         val shiftW = ((totalW - (r3.size * r3KeyW + (r3.size - 1).coerceAtLeast(0) * hMargin) - 4 * hMargin) / 2f).coerceAtLeast(minWingW)
 
         // Shift / ABC key
-        val shiftKeyRect = RectF(hMargin, y3Top, hMargin + shiftW, y3Bottom)
+        val shiftKeyRect = RectF(xOrigin + hMargin, y3Top, xOrigin + hMargin + shiftW, y3Bottom)
         if (isEmoji) {
             keyRects.add(KeyRect(shiftKeyRect, "ABC", "ABC", KeyType.SYM))
         } else if (isSymbols) {
@@ -662,7 +709,7 @@ class KeyboardView @JvmOverloads constructor(
         }
 
         // Row 3 Center keys
-        var currentX = hMargin + shiftW + hMargin
+        var currentX = xOrigin + hMargin + shiftW + hMargin
         for (i in r3.indices) {
             val key = r3[i]
             val code = if (!isEmoji && !isSymbols && shiftMode == ShiftMode.CAPS_ENGLISH) key.uppercase() else key
@@ -671,7 +718,7 @@ class KeyboardView @JvmOverloads constructor(
         }
 
         // Backspace
-        val delKeyRect = RectF(currentX, y3Top, totalW - hMargin, y3Bottom)
+        val delKeyRect = RectF(currentX, y3Top, xOrigin + totalW - hMargin, y3Bottom)
         keyRects.add(KeyRect(delKeyRect, "DEL", "\u232B", KeyType.DEL))
 
         // Row 4 (Configurable bottom bar via R4 / R4Size tokens)
@@ -704,11 +751,11 @@ class KeyboardView @JvmOverloads constructor(
         val actualFixedSum = fixedWidths.sum() * r4Scale + (r4.size + 1) * hMargin
         val actualSpaceW = ((totalW - actualFixedSum) / spaceCount.toFloat()).coerceAtLeast(keyW * 1.5f)
 
-        var x4 = hMargin
+        var x4 = xOrigin + hMargin
         langKeyRect.setEmpty()
         r4.forEachIndexed { idx, tok ->
             val w = if (tok.equals("SPACE", ignoreCase = true)) actualSpaceW else fixedWidths[idx] * r4Scale
-            val rect = if (idx == r4.lastIndex) RectF(x4, y4Top, totalW - hMargin, y4Bottom) else RectF(x4, y4Top, x4 + w, y4Bottom)
+            val rect = if (idx == r4.lastIndex) RectF(x4, y4Top, xOrigin + totalW - hMargin, y4Bottom) else RectF(x4, y4Top, x4 + w, y4Bottom)
             when (tok.uppercase()) {
                 "SYM" -> keyRects.add(KeyRect(rect, "SYM", if (isSymbols || isEmoji) "ABC" else "?123", KeyType.SYM))
                 "SMILEY" -> keyRects.add(KeyRect(rect, "SMILEY", if (isEmoji) "ABC" else "\uD83D\uDE0A", KeyType.SMILEY))
@@ -745,7 +792,7 @@ class KeyboardView @JvmOverloads constructor(
             }
             for (i in 1..2) {
                 val divX = suggestionRects[i].left
-                canvas.drawLine(divX, dp(8f), divX, dp(HEADER_HEIGHT_DP) - dp(8f), divPaint)
+                canvas.drawLine(divX, dp(8f), divX, headerRect.bottom - dp(8f), divPaint)
             }
 
             // Suggestions or Live Buffer

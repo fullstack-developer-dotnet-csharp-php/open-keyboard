@@ -1,11 +1,14 @@
 import UIKit
 import SwiftUI
+import Combine
 
 class KeyboardViewController: UIInputViewController, KeyboardDelegate {
 
     private var engine: OpenKeyboardEngine?
     private let viewState = KeyboardViewState()
     private var hostingController: UIHostingController<KeyboardExtensionView>?
+    private var heightConstraint: NSLayoutConstraint?
+    private var cancellables = Set<AnyCancellable>()
     private var currentWordPrefix = ""
     private var activeLanguage = "English"
     private var activeKeymapId = "English"
@@ -14,11 +17,41 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         super.viewDidLoad()
         loadActiveEngine()
         setupKeyboardView()
+        observeStateLayoutChanges()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadActiveEngine()
+        updateResponsiveHeight()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updateResponsiveHeight()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { _ in
+            self.updateResponsiveHeight()
+        })
+    }
+
+    private func observeStateLayoutChanges() {
+        Publishers.CombineLatest(viewState.$isSuggestionsEnabled, viewState.$isEmoji)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _, _ in
+                self?.updateResponsiveHeight()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updateResponsiveHeight() {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let bounds = view.window?.screen.bounds ?? UIScreen.main.bounds
+        viewState.updateResponsiveMetrics(for: bounds.size, isPad: isPad)
+        heightConstraint?.constant = viewState.preferredTotalHeight
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -150,12 +183,18 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         view.addSubview(host.view)
         host.didMove(toParent: self)
 
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let bounds = view.window?.screen.bounds ?? UIScreen.main.bounds
+        viewState.updateResponsiveMetrics(for: bounds.size, isPad: isPad)
+        let hConstraint = host.view.heightAnchor.constraint(equalToConstant: viewState.preferredTotalHeight)
+        heightConstraint = hConstraint
+
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             host.view.topAnchor.constraint(equalTo: view.topAnchor),
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            host.view.heightAnchor.constraint(equalToConstant: 268)
+            hConstraint
         ])
 
         hostingController = host

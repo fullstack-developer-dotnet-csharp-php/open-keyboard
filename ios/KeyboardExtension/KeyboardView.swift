@@ -46,7 +46,43 @@ public final class KeyboardViewState: ObservableObject {
     @Published public var emojiPage: Int = 0
     @Published public var actionKeyType: IOSActionKeyType = .enter
     @Published public var keymaps: [IOSDropdownItem] = []
+    @Published public var headerHeight: CGFloat = 36
+    @Published public var rowHeight: CGFloat = 46
+    @Published public var vSpacing: CGFloat = 5
+    @Published public var hSpacing: CGFloat = 4
+    @Published public var fontScale: CGFloat = 1.0
     fileprivate var backspaceTimer: Timer? = nil
+
+    public var preferredTotalHeight: CGFloat {
+        let showHeader = isSuggestionsEnabled || isEmoji
+        let hH = showHeader ? headerHeight : 0
+        return hH + (rowHeight * 4) + (vSpacing * 4) + 6
+    }
+
+    public func updateResponsiveMetrics(for size: CGSize, isPad: Bool) {
+        let w = size.width
+        let h = size.height
+        let isLandscape = w > h
+        let compactLandscape = isLandscape && !isPad
+        let smallPortraitPhone = !isLandscape && !isPad && h < 680
+
+        let nextHeaderH: CGFloat = compactLandscape ? 32 : (isPad ? 42 : (smallPortraitPhone ? 34 : 36))
+        let nextRowH: CGFloat = {
+            if isPad { return isLandscape ? 52 : 56 }
+            if compactLandscape { return 35 }
+            if smallPortraitPhone { return 42 }
+            return 46
+        }()
+        let nextVSpacing: CGFloat = compactLandscape ? 4 : (isPad ? 7 : 5)
+        let nextHSpacing: CGFloat = isPad ? 6 : 4
+        let nextScale: CGFloat = compactLandscape ? 0.90 : (isPad ? 1.10 : (smallPortraitPhone ? 0.95 : 1.0))
+
+        if headerHeight != nextHeaderH { headerHeight = nextHeaderH }
+        if rowHeight != nextRowH { rowHeight = nextRowH }
+        if vSpacing != nextVSpacing { vSpacing = nextVSpacing }
+        if hSpacing != nextHSpacing { hSpacing = nextHSpacing }
+        if fontScale != nextScale { fontScale = nextScale }
+    }
 
     public var emojiPageCount: Int {
         return max(1, (customEmojiCatalog.count + 25) / 26)
@@ -195,81 +231,84 @@ public struct KeyboardExtensionView: View {
     public var body: some View {
         let layout = activeRows
         let showHeader = state.isSuggestionsEnabled || state.isEmoji
-        ZStack(alignment: .bottomLeading) {
-            VStack(spacing: 5) {
-                if showHeader {
-                    headerStrip
-                }
+        GeometryReader { rootGeo in
+            let fullW = max(100, rootGeo.size.width)
+            let contentW = min(fullW, 820)
+            let spacing = state.hSpacing
+            let rowH = state.rowHeight
+            let keyW = max(20, (contentW - spacing * CGFloat(layout.gridCols + 1)) / CGFloat(layout.gridCols))
+            let minWingW = keyW * 1.15
+            let maxCenterAvail = max(keyW * 4, contentW - 4 * spacing - 2 * minWingW)
+            let rawR3W = CGFloat(layout.r3.count) * keyW + CGFloat(max(0, layout.r3.count - 1)) * spacing
+            let r3KeyW = (layout.r3.count > 0 && rawR3W > maxCenterAvail)
+                ? (maxCenterAvail - CGFloat(max(0, layout.r3.count - 1)) * spacing) / CGFloat(layout.r3.count)
+                : keyW
+            let wingW = max(
+                minWingW,
+                (contentW - (CGFloat(layout.r3.count) * r3KeyW + CGFloat(max(0, layout.r3.count - 1)) * spacing) - 4 * spacing) / 2.0
+            )
 
-                // Row 1
-                GeometryReader { geo in
-                    let spacing: CGFloat = 4
-                    let keyW = max(20, (geo.size.width - spacing * CGFloat(layout.gridCols + 1)) / CGFloat(layout.gridCols))
+            ZStack(alignment: .bottomLeading) {
+                VStack(spacing: state.vSpacing) {
+                    if showHeader {
+                        headerStrip
+                            .frame(width: fullW, height: state.headerHeight)
+                    }
+
+                    // Row 1
                     HStack(spacing: spacing) {
                         Spacer(minLength: 0)
                         ForEach(Array(layout.r1.enumerated()), id: \.offset) { _, ch in
                             normalKeyView(code: ch, gridCols: layout.gridCols)
-                                .frame(width: keyW, height: 42)
+                                .frame(width: keyW, height: rowH)
                         }
                         Spacer(minLength: 0)
                     }
-                    .frame(width: geo.size.width, height: 42)
-                }
-                .frame(height: 42)
+                    .frame(width: contentW, height: rowH)
 
-                // Row 2
-                GeometryReader { geo in
-                    let spacing: CGFloat = 4
-                    let keyW = max(20, (geo.size.width - spacing * CGFloat(layout.gridCols + 1)) / CGFloat(layout.gridCols))
+                    // Row 2
                     HStack(spacing: spacing) {
                         Spacer(minLength: 0)
                         ForEach(Array(layout.r2.enumerated()), id: \.offset) { _, ch in
                             normalKeyView(code: ch, gridCols: layout.gridCols)
-                                .frame(width: keyW, height: 42)
+                                .frame(width: keyW, height: rowH)
                         }
                         Spacer(minLength: 0)
                     }
-                    .frame(width: geo.size.width, height: 42)
-                }
-                .frame(height: 42)
+                    .frame(width: contentW, height: rowH)
 
-                // Row 3 (Shift/ABC + center keys + Backspace)
-                GeometryReader { geo in
-                    let spacing: CGFloat = 4
-                    let keyW = max(20, (geo.size.width - spacing * CGFloat(layout.gridCols + 1)) / CGFloat(layout.gridCols))
-                    let wingW = max(keyW * 1.15, (geo.size.width - CGFloat(layout.r3.count) * keyW - CGFloat(layout.r3.count + 3) * spacing) / 2.0)
+                    // Row 3 (Shift/ABC + center keys + Backspace)
                     HStack(spacing: spacing) {
                         shiftOrAbcButton
-                            .frame(width: wingW, height: 42)
+                            .frame(width: wingW, height: rowH)
                         ForEach(Array(layout.r3.enumerated()), id: \.offset) { _, ch in
                             normalKeyView(code: ch, gridCols: layout.gridCols)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 42)
+                                .frame(width: r3KeyW, height: rowH)
                         }
                         backspaceButton
-                            .frame(width: wingW, height: 42)
+                            .frame(width: wingW, height: rowH)
                     }
                     .padding(.horizontal, spacing)
-                    .frame(height: 42)
+                    .frame(width: contentW, height: rowH)
+
+                    // Row 4 (Configurable Bottom Bar)
+                    row4View(tokens: layout.r4, contentW: contentW, keyW: keyW, shiftW: wingW, rowH: rowH, spacing: spacing)
+                        .frame(width: contentW, height: rowH)
+                        .padding(.bottom, 4)
                 }
-                .frame(height: 42)
+                .padding(.top, showHeader ? 0 : state.vSpacing)
+                .frame(width: fullW, height: rootGeo.size.height, alignment: .top)
+                .background(bgColor)
 
-                // Row 4 (Configurable Bottom Bar)
-                row4View(tokens: layout.r4)
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 4)
-            }
-            .padding(.top, showHeader ? 0 : 5)
-            .background(bgColor)
-
-            if state.isDropdownOpen {
-                Color.black.opacity(0.45)
-                    .onTapGesture {
-                        state.isDropdownOpen = false
-                    }
-                dropdownMenu
-                    .padding(.leading, 8)
-                    .padding(.bottom, 52)
+                if state.isDropdownOpen {
+                    Color.black.opacity(0.45)
+                        .onTapGesture {
+                            state.isDropdownOpen = false
+                        }
+                    dropdownMenu(maxWidth: min(250, fullW - 16), maxHeight: min(190, max(96, rootGeo.size.height - rowH - 18)))
+                        .padding(.leading, max(8, (fullW - contentW) / 2 + 8))
+                        .padding(.bottom, rowH + 10)
+                }
             }
         }
     }
@@ -423,7 +462,7 @@ public struct KeyboardExtensionView: View {
         let denseScale: CGFloat = (!state.isEmoji && !state.isSymbols && gridCols > 10)
             ? min(1.0, max(0.80, 10.0 / CGFloat(gridCols)))
             : 1.0
-        let mainFontSize: CGFloat = (state.isEmoji ? 20 : 17.5) * denseScale
+        let mainFontSize: CGFloat = (state.isEmoji ? 20 : 17.5) * denseScale * state.fontScale
 
         ZStack {
             RoundedRectangle(cornerRadius: 7)
@@ -621,9 +660,27 @@ public struct KeyboardExtensionView: View {
         )
     }
 
-    private func row4View(tokens: [String]) -> some View {
-        HStack(spacing: 4) {
-            ForEach(Array(tokens.enumerated()), id: \.offset) { _, tok in
+    private func row4View(tokens: [String], contentW: CGFloat, keyW: CGFloat, shiftW: CGFloat, rowH: CGFloat, spacing: CGFloat) -> some View {
+        let baseWingW = min(shiftW, keyW * 1.6)
+        let fixedWidths: [CGFloat] = tokens.map { tok in
+            switch tok.uppercased() {
+            case "SPACE": return 0
+            case "SYM", "DEL", "SHIFT", "ENTER": return baseWingW
+            case "SMILEY", "LANG", "EMOJI_PREV", "EMOJI_NEXT": return keyW * 0.92
+            default: return keyW
+            }
+        }
+        let fixedSum = fixedWidths.reduce(0, +)
+        let spaceCount = max(1, tokens.filter { $0.uppercased() == "SPACE" }.count)
+        let totalSpacing = CGFloat(tokens.count + 1) * spacing
+        let rawSpaceW = (contentW - fixedSum - totalSpacing) / CGFloat(spaceCount)
+        let r4Scale: CGFloat = (rawSpaceW < keyW * 2.2 && fixedSum > 0)
+            ? min(1.0, max(0.65, (contentW - totalSpacing - keyW * 2.2 * CGFloat(spaceCount)) / fixedSum))
+            : 1.0
+
+        return HStack(spacing: spacing) {
+            ForEach(Array(tokens.enumerated()), id: \.offset) { idx, tok in
+                let w = fixedWidths[idx] * r4Scale
                 switch tok.uppercased() {
                 case "SYM":
                     Button(action: {
@@ -632,9 +689,9 @@ public struct KeyboardExtensionView: View {
                         state.isSymbols.toggle()
                     }) {
                         Text((state.isSymbols || state.isEmoji) ? "ABC" : "?123")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 13 * state.fontScale, weight: .bold))
                             .foregroundColor(secondaryTextColor)
-                            .frame(width: 48, height: 42)
+                            .frame(width: w, height: rowH)
                             .background(RoundedRectangle(cornerRadius: 7).fill(specialKeyColor))
                     }
                 case "SMILEY":
@@ -644,9 +701,9 @@ public struct KeyboardExtensionView: View {
                         state.isEmoji.toggle()
                     }) {
                         Text(state.isEmoji ? "ABC" : "😊")
-                            .font(.system(size: state.isEmoji ? 12 : 16, weight: .bold))
+                            .font(.system(size: (state.isEmoji ? 12 : 16) * state.fontScale, weight: .bold))
                             .foregroundColor(state.isEmoji ? enterTextColor : secondaryTextColor)
-                            .frame(width: 36, height: 42)
+                            .frame(width: w, height: rowH)
                             .background(RoundedRectangle(cornerRadius: 7).fill(state.isEmoji ? enterKeyColor : specialKeyColor))
                     }
                 case "LANG":
@@ -654,9 +711,9 @@ public struct KeyboardExtensionView: View {
                         state.isDropdownOpen.toggle()
                     }) {
                         Text("🔄")
-                            .font(.system(size: 15))
+                            .font(.system(size: 15 * state.fontScale))
                             .foregroundColor(state.isDropdownOpen ? enterTextColor : secondaryTextColor)
-                            .frame(width: 36, height: 42)
+                            .frame(width: w, height: rowH)
                             .background(RoundedRectangle(cornerRadius: 7).fill(state.isDropdownOpen ? enterKeyColor : specialKeyColor))
                     }
                 case "SPACE":
@@ -675,31 +732,33 @@ public struct KeyboardExtensionView: View {
                     }()
                     Button(action: { delegate?.didTapSpace() }) {
                         Text(spaceLabel)
-                            .font(.system(size: 13))
+                            .font(.system(size: 13 * state.fontScale))
                             .foregroundColor(hintBadgeColor)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 42)
+                            .frame(height: rowH)
                             .background(RoundedRectangle(cornerRadius: 7).fill(keyColor))
                     }
                 case "ENTER":
                     Button(action: { delegate?.didTapReturn() }) {
                         Text(state.actionKeyType.label)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 15 * state.fontScale, weight: .bold))
                             .foregroundColor(enterTextColor)
-                            .frame(width: 54, height: 42)
+                            .frame(width: w, height: rowH)
                             .background(RoundedRectangle(cornerRadius: 7).fill(enterKeyColor))
                     }
                 default:
                     normalKeyView(code: tok, gridCols: 10)
-                        .frame(width: 34, height: 42)
+                        .frame(width: w, height: rowH)
                 }
             }
         }
-        .frame(height: 42)
+        .padding(.horizontal, spacing)
+        .frame(height: rowH)
     }
 
-    private var dropdownMenu: some View {
+    private func dropdownMenu(maxWidth: CGFloat, maxHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -785,9 +844,9 @@ public struct KeyboardExtensionView: View {
                     }
                 }
             }
-            .frame(maxHeight: 190)
+            .frame(maxHeight: maxHeight)
         }
-        .frame(width: 240)
+        .frame(width: maxWidth)
         .background(RoundedRectangle(cornerRadius: 10).fill(dropdownBgColor))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hexRgb: 0x3F3D47), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.45), radius: 8, y: 4)

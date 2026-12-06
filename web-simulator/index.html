@@ -40,7 +40,7 @@
     }
     .container {
       width: 100%;
-      max-width: 680px;
+      max-width: 720px;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -233,7 +233,7 @@
     }
     .gboard-key {
       flex: 1;
-      height: 52px;
+      height: clamp(40px, 7.2vh, 56px);
       background: var(--gboard-key-normal);
       border-radius: 8px;
       display: flex;
@@ -243,7 +243,13 @@
       cursor: pointer;
       position: relative;
       transition: background 0.08s;
-      max-width: 58px;
+      max-width: 64px;
+      min-width: 0;
+    }
+    .gboard-key.special,
+    .gboard-key.enter,
+    .gboard-key.space {
+      max-width: none;
     }
     .gboard-key:active {
       background: var(--gboard-key-pressed);
@@ -347,6 +353,22 @@
       background: #26364D;
       color: #A8C7FA;
       font-weight: bold;
+    }
+
+    @media (max-width: 480px) {
+      .gboard-body { padding: 3.5px 2px 5px 2px; gap: 3.5px; }
+      .gboard-row { gap: 2.5px; }
+      .gboard-key { border-radius: 6px; }
+      .key-main-text { font-size: 15px; }
+      .key-hint-badge { font-size: 7.5px; top: 1px; right: 2px; }
+      .key-third-text { font-size: 7.5px; top: 1px; left: 2px; }
+      .gboard-row.dense .key-main-text { font-size: 12.5px; }
+      .layout-dropdown-menu { max-width: calc(100vw - 24px); }
+    }
+    @media (max-height: 520px) {
+      .gboard-header { height: 34px; }
+      .gboard-key { height: 38px; }
+      .gboard-body { gap: 3px; }
     }
   </style>
 </head>
