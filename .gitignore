@@ -22,4 +22,10 @@ clean_numerals.js
 node_modules/
 package.json
 package-lock.json
+*.jks
+*.keystore
+keystore.properties
+*.aab
+*service-account*.json
+*play-key*.json
 

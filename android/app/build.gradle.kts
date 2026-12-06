@@ -1,30 +1,93 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+fun releaseConfigValue(envKey: String, propKey: String): String? {
+    val envVal = System.getenv(envKey)?.takeIf { it.isNotBlank() }
+    if (envVal != null) return envVal
+    return keystoreProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+}
+
+val releaseStorePath = releaseConfigValue("ANDROID_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = releaseConfigValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = releaseConfigValue("ANDROID_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = releaseConfigValue("ANDROID_KEY_PASSWORD", "keyPassword")
+val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+    rootProject.file(releaseStorePath).exists() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "org.openkeyboard"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "org.openkeyboard"
+        applicationId = System.getenv("ANDROID_APPLICATION_ID")?.takeIf { it.isNotBlank() }
+            ?: findProperty("android.applicationId")?.toString()?.takeIf { it.isNotBlank() }
+            ?: "org.openkeyboard"
         minSdk = 21
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
+            ?: findProperty("android.versionCode")?.toString()?.toIntOrNull()
+            ?: 2
+        versionName = System.getenv("ANDROID_VERSION_NAME")?.takeIf { it.isNotBlank() }
+            ?: findProperty("android.versionName")?.toString()?.takeIf { it.isNotBlank() }
+            ?: "2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
+        }
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
