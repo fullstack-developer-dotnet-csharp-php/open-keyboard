@@ -3,6 +3,7 @@ package org.openkeyboard.service
 import android.content.Intent
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -38,6 +39,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
     }
 
     private fun applyEdgeToEdgeWindowInsets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val win = window?.window ?: return
         WindowCompat.setDecorFitsSystemWindows(win, false)
         WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = false
@@ -64,6 +66,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         container.addView(view)
 
         ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@setOnApplyWindowInsetsListener insets
             val sysInsets = insets.getInsets(
                 WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
             )

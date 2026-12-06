@@ -436,16 +436,33 @@
                 app:strokeColor="@color/surface_variant"
                 app:strokeWidth="1dp">
 
-                <TextView
-                    android:id="@+id/txtDeveloperCredit"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:padding="14dp"
-                    android:text="Developed and maintained by Kavin Tech Services"
-                    android:textColor="@color/text_secondary"
-                    android:textColorLink="@color/key_accent"
-                    android:textSize="13sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/txtDeveloperCredit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:padding="14dp"
+                        android:text="Developed and maintained by Kavin Tech Services"
+                        android:textColor="@color/text_secondary"
+                        android:textColorLink="@color/key_accent"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/txtPrivacyPolicy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:paddingBottom="14dp"
+                        android:text="Privacy Policy"
+                        android:textColor="@color/key_accent"
+                        android:textSize="13sp" />
+
+                </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
 

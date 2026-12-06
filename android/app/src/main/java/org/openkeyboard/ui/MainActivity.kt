@@ -116,6 +116,10 @@ class MainActivity : AppCompatActivity() {
         binding.txtDeveloperCredit.setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl)))
         }
+
+        binding.txtPrivacyPolicy.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://fullstack-developer-dotnet-csharp-php.github.io/open-keyboard/")))
+        }
     }
 
     private fun refreshPersonalizationStatus() {

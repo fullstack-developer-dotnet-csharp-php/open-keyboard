@@ -1,0 +1,37 @@
+Open Tamil Keyboard is a free, offline keyboard for typing Tamil quickly on your Android phone. It works in every app: WhatsApp, Chrome, Notes, SMS, email and more.
+
+CHOOSE YOUR LAYOUT
+Six layouts are built in:
+- Tamil26: the compact 26-key layout designed for fast Tamil typing
+- Tamil 26DT
+- Simple and SimpleDT
+- Tamil 99
+- English
+
+Switch layouts any time with the layout key on the keyboard.
+
+TYPE TAMIL FASTER
+- Tamil letters, vowel signs and consonant clusters are composed for you as you type
+- Word suggestions for Tamil and English appear above the keys
+- The keyboard learns the words you use, on your device only, and you can clear that history at any time
+- Optional hints on the keys show the third character each key can produce
+
+BRING YOUR OWN LAYOUT
+Open Tamil Keyboard uses simple XML keymap files. Import your own layout from your phone and use it straight away, in any app. This makes it easy to try other Tamil keyboard layouts or build your own.
+
+EMOJIS
+A built-in emoji panel with 156 emojis across 6 pages. You can customize the list to keep the emojis you use most.
+
+PRIVATE BY DESIGN
+- Works completely offline
+- Does not request internet access
+- Does not collect, store remotely or share anything you type
+- No ads and no analytics
+
+GET STARTED IN TWO STEPS
+1. Open the app and tap "Enable in Settings" to turn the keyboard on.
+2. Tap "Switch Keyboard" and choose Open Tamil Keyboard.
+
+Then use the Live Typing Playground in the app to try your layout.
+
+Open Tamil Keyboard is free and open source (MIT license). Source code and the keymap specification: https://github.com/fullstack-developer-dotnet-csharp-php/open-keyboard
