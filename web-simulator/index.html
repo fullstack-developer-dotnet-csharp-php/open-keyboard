@@ -732,9 +732,12 @@
     let shiftTimer = null;
     let shiftLongPressed = false;
     let isSymbols = false;
+    let isSymbolsPage2 = false;
     let isEmoji = false;
     let isShift = false;
     let isSuggestionsEnabled = true;
+    let isNumberRowEnabled = false;
+    try { isNumberRowEnabled = localStorage.getItem("open_keyboard_number_row") === "true"; } catch (_) {}
 
     const editor = document.getElementById("editor");
     const keymapSelect = document.getElementById("keymapSelect");
@@ -769,9 +772,15 @@
       return (sizeOverride >= 7) ? extRow4Comma : row4Default;
     }
 
+    const numberRowKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+
     const symRow1 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
     const symRow2 = ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"];
     const symRow3 = ["*", "\"", "'", ":", ";", "!", "?"];
+
+    const symPage2Row1 = ["~", "`", "|", "<", ">", "{", "}", "[", "]", "="];
+    const symPage2Row2 = ["₹", "€", "£", "¥", "_", "\\", "^", "°", "•"];
+    const symPage2Row3 = ["©", "®", "™", "✓", "÷", "×", "§"];
 
     const defaultEmojis = [
       "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃",
@@ -967,6 +976,7 @@
     function loadKeymap(xml) {
       shiftMode = 'BASE';
       isSymbols = false;
+      isSymbolsPage2 = false;
       isEmoji = false;
       currentParsed = OpenXmlParser.parse(xml);
       engine = new OpenKeyboardEngine(currentParsed);
@@ -975,13 +985,18 @@
       renderGboard();
     }
 
+    function isShowingTopNumberRow() {
+      return isNumberRowEnabled && !isSymbols && !isEmoji;
+    }
+
     function renderGboard() {
       keyboardBody.innerHTML = "";
 
+      const showNumTop = isShowingTopNumberRow();
       const emojiSlice = isEmoji ? getEmojiPageSlice() : null;
-      const r1 = isEmoji ? emojiSlice.r1 : (isSymbols ? symRow1 : resolveSimRow(currentParsed?.row1Keys, currentParsed?.r1Size || 0, row1Chars, extRow1Chars));
-      const r2 = isEmoji ? emojiSlice.r2 : (isSymbols ? symRow2 : resolveSimRow(currentParsed?.row2Keys, currentParsed?.r2Size || 0, row2Chars, extRow2Chars));
-      const r3 = isEmoji ? emojiSlice.r3 : (isSymbols ? symRow3 : resolveSimRow(currentParsed?.row3Keys, currentParsed?.r3Size || 0, row3Chars, extRow3Chars));
+      const r1 = isEmoji ? emojiSlice.r1 : (isSymbols ? (isSymbolsPage2 ? symPage2Row1 : symRow1) : resolveSimRow(currentParsed?.row1Keys, currentParsed?.r1Size || 0, row1Chars, extRow1Chars));
+      const r2 = isEmoji ? emojiSlice.r2 : (isSymbols ? (isSymbolsPage2 ? symPage2Row2 : symRow2) : resolveSimRow(currentParsed?.row2Keys, currentParsed?.r2Size || 0, row2Chars, extRow2Chars));
+      const r3 = isEmoji ? emojiSlice.r3 : (isSymbols ? (isSymbolsPage2 ? symPage2Row3 : symRow3) : resolveSimRow(currentParsed?.row3Keys, currentParsed?.r3Size || 0, row3Chars, extRow3Chars));
       const r4 = isEmoji ? ["SYM", "EMOJI_PREV", "LANG", "SPACE", "EMOJI_NEXT", "ENTER"] : (isSymbols ? row4Default : resolveSimRow4(currentParsed?.row4Keys, currentParsed?.r4Size || 0));
 
       const r1Cols = (!isEmoji && !isSymbols && (currentParsed?.r1Size || 0) > 0) ? Math.max(currentParsed.r1Size, r1.length) : r1.length;
@@ -989,6 +1004,14 @@
       const r3Cols = (!isEmoji && !isSymbols && (currentParsed?.r3Size || 0) > 0) ? Math.max(currentParsed.r3Size, r3.length) : r3.length;
       const baseCols = Math.max(r1Cols, r2Cols, r3Cols + 2, 10);
       const denseClass = baseCols > 10 ? " dense" : "";
+
+      // Optional Top Number Row (1–0)
+      if (showNumTop) {
+        const numDiv = document.createElement("div");
+        numDiv.className = "gboard-row number-row";
+        numberRowKeys.forEach(d => numDiv.appendChild(createKey(d)));
+        keyboardBody.appendChild(numDiv);
+      }
 
       // Row 1
       const r1Div = document.createElement("div");
@@ -1039,8 +1062,10 @@
       const isEnglish = (currentParsed && (currentParsed.language === "English" || currentParsed.keyboard === "English"));
       shiftKey.className = "gboard-key special shift" + (shiftMode === 'CAPS_ENGLISH' || shiftMode === 'SMALL_ENGLISH' ? " active" : "");
       let shiftLabel = "⇧";
-      if (isSymbols || isEmoji) {
+      if (isEmoji) {
         shiftLabel = "ABC";
+      } else if (isSymbols) {
+        shiftLabel = isSymbolsPage2 ? "?123" : "=\\<";
       } else if (isEnglish) {
         if (isCapsLock) shiftLabel = "⇪";
         else shiftLabel = (shiftMode === 'CAPS_ENGLISH') ? "▲" : "⇧";
@@ -1070,7 +1095,7 @@
           return;
         }
         if (isEmoji) isEmoji = false;
-        else if (isSymbols) isSymbols = false; 
+        else if (isSymbols) isSymbolsPage2 = !isSymbolsPage2;
         else {
           if (isEnglish) {
             if (isCapsLock) {
@@ -1166,8 +1191,9 @@
           symKey.style.flex = "1.45";
           symKey.textContent = (isSymbols || isEmoji) ? "ABC" : "?123";
           symKey.onclick = () => {
-            if (isEmoji) { isEmoji = false; renderGboard(); return; }
+            if (isEmoji) { isEmoji = false; isSymbolsPage2 = false; renderGboard(); return; }
             isSymbols = !isSymbols;
+            if (!isSymbols) isSymbolsPage2 = false;
             renderGboard();
           };
           r4Div.appendChild(symKey);
@@ -1200,7 +1226,7 @@
           smileyKey.style.flex = "0.92";
           smileyKey.textContent = isEmoji ? "ABC" : "😊";
           smileyKey.onclick = () => {
-            if (isSymbols) isSymbols = false;
+            if (isSymbols) { isSymbols = false; isSymbolsPage2 = false; }
             isEmoji = !isEmoji;
             renderGboard();
           };
@@ -1253,14 +1279,43 @@
       ".": ","
     };
 
+    const numberRowThirdTextSymbols = {
+      "1": "!", "2": "@", "3": "#", "4": "$", "5": "%",
+      "6": "^", "7": "&", "8": "*", "9": "(", "0": ")"
+    };
+
+    const extendedThirdTextSymbols = {
+      "q": "~", "w": "`", "e": "|", "r": "=", "t": "\\",
+      "y": "^", "u": "{", "i": "}", "o": "[", "p": "]",
+      "a": "@", "s": "#", "d": "₹", "f": "_", "g": "&",
+      "h": "-", "j": "+", "k": "<", "l": ">",
+      "z": "*", "x": "\"", "c": "'", "v": ":", "b": ";",
+      "n": "/", "m": "?",
+      ".": ","
+    };
+
+    function resolveSimLongPress(char) {
+      const lower = char.toLowerCase();
+      if (isNumberRowEnabled && numberRowThirdTextSymbols[lower]) {
+        return numberRowThirdTextSymbols[lower];
+      }
+      const customLong = (currentParsed && currentParsed.longPressMappings)
+        ? currentParsed.longPressMappings.get(lower)
+        : null;
+      if (customLong) return customLong;
+      const fallbackMap = isNumberRowEnabled ? extendedThirdTextSymbols : thirdTextSymbols;
+      return fallbackMap[lower] || null;
+    }
+
     function createKey(char) {
       const keyDiv = document.createElement("div");
       keyDiv.className = "gboard-key";
 
       const isEnglish = (currentParsed && (currentParsed.language === "English" || currentParsed.keyboard === "English"));
       const isBaseMode = (shiftMode === 'BASE');
+      const isTopNumberDigit = isShowingTopNumberRow() && Boolean(numberRowThirdTextSymbols[char.toLowerCase()]);
 
-      const xmlBadge = (isBaseMode && !isEmoji && !isSymbols && currentParsed && currentParsed.singleCharBadges)
+      const xmlBadge = (isBaseMode && !isEmoji && !isSymbols && !isTopNumberDigit && currentParsed && currentParsed.singleCharBadges)
         ? currentParsed.singleCharBadges.get(char.toLowerCase())
         : null;
       const hasXmlMapping = (xmlBadge && xmlBadge !== char.toLowerCase());
@@ -1293,10 +1348,7 @@
 
       // Top-left Sanskrit / number / custom 3rd text badge
       if (!isEmoji && !isSymbols && char.length === 1) {
-        const customLong = (currentParsed && currentParsed.longPressMappings)
-          ? currentParsed.longPressMappings.get(char.toLowerCase())
-          : null;
-        const third = customLong || thirdTextSymbols[char.toLowerCase()];
+        const third = resolveSimLongPress(char);
         if (third) {
           const thirdSpan = document.createElement("span");
           thirdSpan.className = "key-third-text";
@@ -1318,13 +1370,14 @@
           const badge = (currentParsed && currentParsed.singleCharBadges)
             ? currentParsed.singleCharBadges.get(char.toLowerCase())
             : null;
-          const isPulliKey = (shiftMode === 'BASE' && !isSymbols && !isEmoji && badge === '\u25CC\u0BCD');
+          const isPulliKey = (shiftMode === 'BASE' && !isSymbols && !isEmoji && !isTopNumberDigit && badge === '\u25CC\u0BCD');
           if (!customLong && isPulliKey && engine && engine.buffer && engine.getMatch(engine.buffer + char.toLowerCase()) !== null) {
             applyChar(char.toLowerCase());
-          } else if (customLong) {
-            applyChar(customLong);
-          } else if (thirdTextSymbols[char.toLowerCase()]) {
-            applyChar(thirdTextSymbols[char.toLowerCase()]);
+          } else {
+            const longOut = resolveSimLongPress(char);
+            if (longOut) {
+              applyChar(longOut);
+            }
           }
         }, 400);
       };
@@ -1373,8 +1426,8 @@
         updateSimSuggestions();
         return;
       }
-      if (isEmoji || shiftMode === 'CAPS_ENGLISH' || shiftMode === 'SMALL_ENGLISH') {
-        if (isEmoji) learnSimWord(getTrailingWordPrefix(), false);
+      if (isEmoji || isSymbols || shiftMode === 'CAPS_ENGLISH' || shiftMode === 'SMALL_ENGLISH') {
+        if (isEmoji || isSymbols) learnSimWord(getTrailingWordPrefix(), false);
         if (engine) engine.reset();
         insertText(0, ch);
         lblBuffer.textContent = "";
@@ -1492,6 +1545,20 @@
       const sep = document.createElement("div");
       sep.style.cssText = "height:1px; background:#3F3D47; margin:4px 0;";
       dd.appendChild(sep);
+
+      // Toggle Top Number Row (1–0)
+      const numRowDiv = document.createElement("div");
+      numRowDiv.className = "layout-dropdown-item";
+      numRowDiv.id = "btnToggleNumberRow";
+      numRowDiv.innerHTML = `<span style="width:16px; font-weight:bold;">${isNumberRowEnabled ? "✓" : ""}</span><span>🔢 Top Number Row</span>`;
+      numRowDiv.onclick = (e) => {
+        e.stopPropagation();
+        isNumberRowEnabled = !isNumberRowEnabled;
+        try { localStorage.setItem("open_keyboard_number_row", String(isNumberRowEnabled)); } catch (_) {}
+        dd.style.display = "none";
+        renderGboard();
+      };
+      dd.appendChild(numRowDiv);
 
       // Toggle Word Suggestions
       const sugDiv = document.createElement("div");

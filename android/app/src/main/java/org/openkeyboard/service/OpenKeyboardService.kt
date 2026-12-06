@@ -159,6 +159,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             kv.currentBufferText = ""
             kv.resetShift()
             kv.showThirdText = repository.isThirdTextEnabled()
+            kv.isNumberRowEnabled = repository.isNumberRowEnabled()
             kv.isSuggestionsEnabled = repository.isSuggestionsEnabled(activeKeymapId, activeLanguage)
             kv.setCustomEmojiList(customEmojis)
             updateKeyboardLayoutList()
@@ -262,6 +263,11 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         keyboardView?.showThirdText = enabled
     }
 
+    override fun onToggleNumberRow(enabled: Boolean) {
+        repository.setNumberRowEnabled(enabled)
+        keyboardView?.isNumberRowEnabled = enabled
+    }
+
     override fun onToggleSuggestions(enabled: Boolean) {
         val activeId = repository.getActiveKeymapId()
         repository.setSuggestionsEnabled(activeId, enabled)
@@ -277,8 +283,8 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         val ic = currentInputConnection ?: return
         val eng = engine ?: return
 
-        // Direct commit for emojis and emoji mode
-        if (keyboardView?.isEmojiMode == true || text.any { Character.isSurrogate(it) }) {
+        // Direct commit for emojis, symbols, and surrogate pairs
+        if (keyboardView?.isEmojiMode == true || keyboardView?.isSymbolsMode == true || text.any { Character.isSurrogate(it) }) {
             commitLearnedPrefix()
             eng.reset()
             keyboardView?.currentSuggestions = emptyList()

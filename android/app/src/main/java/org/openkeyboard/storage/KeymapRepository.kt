@@ -35,6 +35,7 @@ class KeymapRepository(private val context: Context) {
         private const val PREF_ENABLED_KEYMAP_IDS = "enabled_keymap_ids"
         private const val PREF_ENABLED_KEYMAP_ORDER_LIST = "enabled_keymap_order_list"
         private const val PREF_SHOW_THIRD_TEXT = "pref_show_third_text"
+        private const val PREF_SHOW_NUMBER_ROW = "pref_show_number_row"
         private const val PREF_GLOBAL_SUGGESTIONS = "pref_global_suggestions"
         private const val PREF_PREFIX_SUGGESTIONS_KEYMAP = "pref_suggestions_keymap_"
         private const val PREF_CUSTOM_EMOJIS = "pref_custom_emojis_v1"
@@ -299,6 +300,14 @@ class KeymapRepository(private val context: Context) {
 
     fun setThirdTextEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(PREF_SHOW_THIRD_TEXT, enabled).apply()
+    }
+
+    fun isNumberRowEnabled(): Boolean {
+        return prefs.getBoolean(PREF_SHOW_NUMBER_ROW, false)
+    }
+
+    fun setNumberRowEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(PREF_SHOW_NUMBER_ROW, enabled).apply()
     }
 
     fun isGlobalSuggestionsEnabled(): Boolean {

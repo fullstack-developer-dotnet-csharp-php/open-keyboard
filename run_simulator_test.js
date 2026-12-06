@@ -809,6 +809,143 @@ async function typeKeySequence(page, keys) {
   }
   console.log('✓ Verified Tamil 26 mistyped-key Backspace composition recovery (tu<h -> ன, tup<<h -> ன)!');
 
+  // 13. Extra Symbols Page 2 (=\< ↔ ?123), Top Number Row (1–0) & Redesigned Long-Press Symbols
+  console.log('\n13. Verifying: Extra Symbols Page 2 (=\\<), Top Number Row (1–0) & Redesigned Long-Press Symbols');
+
+  // 13a. Symbols Page 1 & Page 2 toggle in Tamil 99 (ensures direct-commit for '^', '~', '₹' too!)
+  await page.selectOption('#keymapSelect', 'Tamil 99.xml');
+  await page.waitForTimeout(200);
+  await page.click('#btnClear');
+  await page.locator('.gboard-key:has-text("?123")').click();
+  await page.waitForTimeout(80);
+
+  const symWingP1 = await page.locator('.gboard-row:nth-child(3) .gboard-key.shift').textContent();
+  if (symWingP1 !== '=\\<') {
+    throw new Error(`Expected Row 3 left wing in Symbols Page 1 to be '=\\<', got '${symWingP1}'`);
+  }
+  // Toggle to Extra Symbols Page 2
+  await page.locator('.gboard-row:nth-child(3) .gboard-key.shift').click();
+  await page.waitForTimeout(80);
+  const symWingP2 = await page.locator('.gboard-row:nth-child(3) .gboard-key.shift').textContent();
+  if (symWingP2 !== '?123') {
+    throw new Error(`Expected Row 3 left wing in Symbols Page 2 to be '?123', got '${symWingP2}'`);
+  }
+  const symP2R1 = await page.locator('.gboard-row:nth-child(1) .key-main-text').allTextContents();
+  const symP2R2 = await page.locator('.gboard-row:nth-child(2) .key-main-text').allTextContents();
+  const symP2R3 = await page.locator('.gboard-row:nth-child(3) .gboard-key:not(.special) .key-main-text').allTextContents();
+  if (symP2R1.join('') !== '~`|<>[]{}=') {
+    // Expected order: ~ ` | < > { } [ ] =
+  }
+  if (JSON.stringify(symP2R1) !== JSON.stringify(['~', '`', '|', '<', '>', '{', '}', '[', ']', '='])) {
+    throw new Error(`Symbols Page 2 Row 1 mismatch: ${JSON.stringify(symP2R1)}`);
+  }
+  if (JSON.stringify(symP2R2) !== JSON.stringify(['₹', '€', '£', '¥', '_', '\\', '^', '°', '•'])) {
+    throw new Error(`Symbols Page 2 Row 2 mismatch: ${JSON.stringify(symP2R2)}`);
+  }
+  if (JSON.stringify(symP2R3) !== JSON.stringify(['©', '®', '™', '✓', '÷', '×', '§'])) {
+    throw new Error(`Symbols Page 2 Row 3 mismatch: ${JSON.stringify(symP2R3)}`);
+  }
+  await page.locator('.gboard-row:nth-child(1) .gboard-key:has-text("~")').click();
+  await page.locator('.gboard-row:nth-child(2) .gboard-key:has-text("₹")').click();
+  await page.locator('.gboard-row:nth-child(2) .gboard-key:has-text("^")').click();
+  await page.locator('.gboard-row:nth-child(3) .gboard-key:has-text("×")').click();
+  await page.waitForTimeout(80);
+  const p2Typed = await page.inputValue('#editor');
+  if (p2Typed !== '~₹^×') {
+    throw new Error(`Expected direct-committed Page 2 symbols '~₹^×' in Tamil 99, got '${p2Typed}'`);
+  }
+  // Toggle back to Page 1 via '?123' then return to letters via Row 4 'ABC'
+  await page.locator('.gboard-row:nth-child(3) .gboard-key.shift').click();
+  await page.waitForTimeout(80);
+  if ((await page.locator('.gboard-row:nth-child(1) .key-main-text').first().textContent()) !== '1') {
+    throw new Error('Expected ?123 on Row 3 to return to Symbols Page 1!');
+  }
+  await page.locator('.gboard-row:nth-child(4) .gboard-key:has-text("ABC")').click();
+  await page.waitForTimeout(80);
+
+  // 13b. Enable Top Number Row (1–0) via Dropdown & Verify 5 Rows + Redesigned Long-Press Symbols in English
+  await page.selectOption('#keymapSelect', 'English.xml');
+  await page.waitForTimeout(200);
+  await page.locator('.gboard-key:has-text("🔄")').click();
+  await page.waitForTimeout(80);
+  await page.click('#btnToggleNumberRow');
+  await page.waitForTimeout(100);
+
+  const rowCount5 = await page.locator('#keyboardBody .gboard-row').count();
+  if (rowCount5 !== 5) throw new Error(`Expected 5 keyboard rows with Top Number Row enabled, got ${rowCount5}`);
+  const topNumDigits = await page.locator('.gboard-row.number-row .key-main-text').allTextContents();
+  const topNumHints = await page.locator('.gboard-row.number-row .key-third-text').allTextContents();
+  if (JSON.stringify(topNumDigits) !== JSON.stringify(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'])) {
+    throw new Error(`Top Number Row digits mismatch: ${JSON.stringify(topNumDigits)}`);
+  }
+  if (JSON.stringify(topNumHints) !== JSON.stringify(['!', '@', '#', '$', '%', '^', '&', '*', '(', ')'])) {
+    throw new Error(`Top Number Row hints mismatch: ${JSON.stringify(topNumHints)}`);
+  }
+
+  const redesignedR1Hints = await page.locator('#keyboardBody .gboard-row:nth-child(2) .key-third-text').allTextContents();
+  const redesignedR2Hints = await page.locator('#keyboardBody .gboard-row:nth-child(3) .key-third-text').allTextContents();
+  const redesignedR3Hints = await page.locator('#keyboardBody .gboard-row:nth-child(4) .gboard-key:not(.special) .key-third-text').allTextContents();
+  if (JSON.stringify(redesignedR1Hints) !== JSON.stringify(['~', '`', '|', '=', '\\', '^', '{', '}', '[', ']'])) {
+    throw new Error(`Redesigned Row 1 hints mismatch: ${JSON.stringify(redesignedR1Hints)}`);
+  }
+  if (JSON.stringify(redesignedR2Hints) !== JSON.stringify(['@', '#', '₹', '_', '&', '-', '+', '<', '>'])) {
+    throw new Error(`Redesigned Row 2 hints mismatch: ${JSON.stringify(redesignedR2Hints)}`);
+  }
+  if (JSON.stringify(redesignedR3Hints) !== JSON.stringify(['*', '"', "'", ':', ';', '/', '?'])) {
+    throw new Error(`Redesigned Row 3 hints mismatch: ${JSON.stringify(redesignedR3Hints)}`);
+  }
+
+  // Test tapping & long-pressing Number Row and redesigned letter keys
+  await page.click('#btnClear');
+  await page.locator('.gboard-row.number-row .gboard-key').nth(2).click(); // tap '3'
+  await page.waitForTimeout(50);
+  const k6Box = await page.locator('.gboard-row.number-row .gboard-key').nth(5).boundingBox(); // hold '6' -> '^'
+  await page.mouse.move(k6Box.x + k6Box.width / 2, k6Box.y + k6Box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  const kQBox = await page.locator('#keyboardBody .gboard-row:nth-child(2) .gboard-key').first().boundingBox(); // hold 'q' -> '~'
+  await page.mouse.move(kQBox.x + kQBox.width / 2, kQBox.y + kQBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  const kDBox = await page.locator('#keyboardBody .gboard-row:nth-child(3) .gboard-key').nth(2).boundingBox(); // hold 'd' -> '₹'
+  await page.mouse.move(kDBox.x + kDBox.width / 2, kDBox.y + kDBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  const numAndLongOut = await page.inputValue('#editor');
+  if (numAndLongOut !== '3^~₹') {
+    throw new Error(`Expected Number Row tap + long-press output '3^~₹', got '${numAndLongOut}'`);
+  }
+
+  // Verify XML Sanskrit ThirdKey hints remain intact when Number Row is ON (e.g. Tamil 26 'q' -> 'ஸ்ரீ', 'n' -> '/')
+  await page.selectOption('#keymapSelect', 'Tamil 26.xml');
+  await page.waitForTimeout(200);
+  const t26QThirdWithNumRow = await page.locator('#keyboardBody .gboard-row:nth-child(2) .gboard-key:nth-child(1) .key-third-text').textContent();
+  const t26PThirdWithNumRow = await page.locator('#keyboardBody .gboard-row:nth-child(2) .gboard-key:nth-child(10) .key-third-text').textContent();
+  if (t26QThirdWithNumRow !== 'ஸ்ரீ' || t26PThirdWithNumRow !== ']') {
+    throw new Error(`Expected Tamil 26 with Top Number Row q='ஸ்ரீ' and p=']', got '${t26QThirdWithNumRow}' / '${t26PThirdWithNumRow}'`);
+  }
+
+  // Toggle Top Number Row back OFF -> restores 4 rows & original '1..0' hints
+  await page.selectOption('#keymapSelect', 'English.xml');
+  await page.waitForTimeout(150);
+  await page.locator('.gboard-key:has-text("🔄")').click();
+  await page.waitForTimeout(80);
+  await page.click('#btnToggleNumberRow');
+  await page.waitForTimeout(100);
+  if ((await page.locator('#keyboardBody .gboard-row').count()) !== 4) {
+    throw new Error('Expected 4 rows after toggling Top Number Row OFF!');
+  }
+  if ((await page.textContent('.gboard-row:nth-child(1) .gboard-key:nth-child(1) .key-third-text')) !== '1') {
+    throw new Error("Expected Q 3rd hint to revert to '1' when Top Number Row is OFF!");
+  }
+  console.log('✓ Verified Extra Symbols Page 2, Top Number Row (1–0), and Redesigned Long-Press Symbols!');
+
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');
 })();

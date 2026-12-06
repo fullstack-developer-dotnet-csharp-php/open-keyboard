@@ -37,9 +37,11 @@ public final class KeyboardViewState: ObservableObject {
     @Published public var shiftMode: IOSShiftMode = .base
     @Published public var isCapsLock: Bool = false
     @Published public var isSymbols: Bool = false
+    @Published public var isSymbolsPage2: Bool = false
     @Published public var isEmoji: Bool = false
     @Published public var isDropdownOpen: Bool = false
     @Published public var showThirdText: Bool = true
+    @Published public var isNumberRowEnabled: Bool = false
     @Published public var isSuggestionsEnabled: Bool = true
     @Published public var suggestions: [String] = []
     @Published public var customEmojiCatalog: [String] = KeymapStore.defaultEmojis
@@ -53,10 +55,21 @@ public final class KeyboardViewState: ObservableObject {
     @Published public var fontScale: CGFloat = 1.0
     fileprivate var backspaceTimer: Timer? = nil
 
+    public var isShowingTopNumberRow: Bool {
+        return isNumberRowEnabled && !isSymbols && !isEmoji
+    }
+
+    public var effectiveRowHeight: CGFloat {
+        if !isShowingTopNumberRow { return rowHeight }
+        // Slightly compact 5 rows so keyboard remains balanced and fits comfortably above bottom insets
+        return max(28, (rowHeight * 4.84) / 5.0)
+    }
+
     public var preferredTotalHeight: CGFloat {
         let showHeader = isSuggestionsEnabled || isEmoji
         let hH = showHeader ? headerHeight : 0
-        return hH + (rowHeight * 4) + (vSpacing * 4) + 6
+        let rows: CGFloat = isShowingTopNumberRow ? 5 : 4
+        return hH + (effectiveRowHeight * rows) + (vSpacing * rows) + 6
     }
 
     public func updateResponsiveMetrics(for size: CGSize, isPad: Bool) {
@@ -119,6 +132,7 @@ public protocol KeyboardDelegate: AnyObject {
     func didTapGlobe()
     func didSelectKeymap(id: String)
     func didToggleThirdText(_ enabled: Bool)
+    func didToggleNumberRow(_ enabled: Bool)
     func didToggleSuggestions(_ enabled: Bool)
     func shiftStateDidChange()
 }
@@ -163,9 +177,16 @@ public struct KeyboardExtensionView: View {
     private let extendedRow3 = ["z", "x", "c", "v", "b", "n", "m", "/", ",", "."]
     private let extendedRow4 = ["SYM", "SMILEY", "LANG", "SPACE", ",", ".", "ENTER"]
 
+    private let numberRowKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+
     private let symbolRow1 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
     private let symbolRow2 = ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"]
     private let symbolRow3 = ["*", "\"", "'", ":", ";", "!", "?"]
+
+    // Page 2 extra symbols (26 keys matching Row 1..3 grid cleanly)
+    private let symbolPage2Row1 = ["~", "`", "|", "<", ">", "{", "}", "[", "]", "="]
+    private let symbolPage2Row2 = ["₹", "€", "£", "¥", "_", "\\", "^", "°", "•"]
+    private let symbolPage2Row3 = ["©", "®", "™", "✓", "÷", "×", "§"]
 
     private let thirdTextMap: [String: String] = [
         "q": "1", "w": "2", "e": "3", "r": "4", "t": "5",
@@ -176,6 +197,41 @@ public struct KeyboardExtensionView: View {
         "n": "!", "m": "?",
         ".": ","
     ]
+
+    // Redesigned long-press map when Top Number Row (1–0) is enabled alongside 4 main rows:
+    // Digits 1–0 carry shifted symbol outputs; QWERTY keys replace duplicate 1–0 with Page-2/punctuation symbols
+    private let numberRowThirdTextMap: [String: String] = [
+        "1": "!", "2": "@", "3": "#", "4": "$", "5": "%",
+        "6": "^", "7": "&", "8": "*", "9": "(", "0": ")"
+    ]
+    private let extendedLetterThirdTextMap: [String: String] = [
+        "q": "~", "w": "`", "e": "|", "r": "=", "t": "\\",
+        "y": "^", "u": "{", "i": "}", "o": "[", "p": "]",
+        "a": "@", "s": "#", "d": "₹", "f": "_", "g": "&",
+        "h": "-", "j": "+", "k": "<", "l": ">",
+        "z": "*", "x": "\"", "c": "'", "v": ":", "b": ";",
+        "n": "/", "m": "?",
+        ".": ","
+    ]
+
+    private func resolveLongPressHintAndOutput(for rawCode: String) -> (hint: String?, output: String?, isCustomLong: Bool) {
+        guard !state.isSymbols && !state.isEmoji && rawCode.count == 1, let ch = rawCode.first else {
+            return (nil, nil, false)
+        }
+        let lower = rawCode.lowercased()
+        if state.isNumberRowEnabled && numberRowThirdTextMap[lower] != nil {
+            let sym = numberRowThirdTextMap[lower]
+            return (sym, sym, false)
+        }
+        let customHint = state.engine?.getLongPressBadge(ch)
+        let customOut = state.engine?.getLongPressChar(ch)
+        let fallbackMap = state.isNumberRowEnabled ? extendedLetterThirdTextMap : thirdTextMap
+        if customHint != nil || customOut != nil {
+            return (customHint ?? customOut, customOut ?? customHint, true)
+        }
+        let fallback = fallbackMap[lower]
+        return (fallback, fallback, false)
+    }
 
     public init(delegate: KeyboardDelegate? = nil, state: KeyboardViewState) {
         self.delegate = delegate
@@ -218,7 +274,10 @@ public struct KeyboardExtensionView: View {
             return (r1, r2, r3, defaultRow4, 10)
         }
         if state.isSymbols {
-            return (symbolRow1, symbolRow2, symbolRow3, defaultRow4, 10)
+            let s1 = state.isSymbolsPage2 ? symbolPage2Row1 : symbolRow1
+            let s2 = state.isSymbolsPage2 ? symbolPage2Row2 : symbolRow2
+            let s3 = state.isSymbolsPage2 ? symbolPage2Row3 : symbolRow3
+            return (s1, s2, s3, defaultRow4, 10)
         }
         let r1 = resolveRowKeys(info?.row1Keys, sizeOverride: info?.r1Size ?? 0, defaultKeys: qwertyRow1, extendedKeys: extendedRow1)
         let r2 = resolveRowKeys(info?.row2Keys, sizeOverride: info?.r2Size ?? 0, defaultKeys: qwertyRow2, extendedKeys: extendedRow2)
@@ -231,11 +290,13 @@ public struct KeyboardExtensionView: View {
     public var body: some View {
         let layout = activeRows
         let showHeader = state.isSuggestionsEnabled || state.isEmoji
+        let showNumTop = state.isShowingTopNumberRow
         GeometryReader { rootGeo in
             let fullW = max(100, rootGeo.size.width)
             let contentW = min(fullW, 820)
             let spacing = state.hSpacing
-            let rowH = state.rowHeight
+            let rowH = state.effectiveRowHeight
+            let numKeyW = max(20, (contentW - spacing * CGFloat(numberRowKeys.count + 1)) / CGFloat(numberRowKeys.count))
             let keyW = max(20, (contentW - spacing * CGFloat(layout.gridCols + 1)) / CGFloat(layout.gridCols))
             let minWingW = keyW * 1.15
             let maxCenterAvail = max(keyW * 4, contentW - 4 * spacing - 2 * minWingW)
@@ -253,6 +314,18 @@ public struct KeyboardExtensionView: View {
                     if showHeader {
                         headerStrip
                             .frame(width: fullW, height: state.headerHeight)
+                    }
+
+                    if showNumTop {
+                        HStack(spacing: spacing) {
+                            Spacer(minLength: 0)
+                            ForEach(numberRowKeys, id: \.self) { digit in
+                                normalKeyView(code: digit, gridCols: numberRowKeys.count)
+                                    .frame(width: numKeyW, height: rowH)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(width: contentW, height: rowH)
                     }
 
                     // Row 1
@@ -436,7 +509,8 @@ public struct KeyboardExtensionView: View {
             ? rawCode.uppercased()
             : rawCode
         let isBaseMode = (state.shiftMode == .base)
-        let xmlBadge: String? = (isBaseMode && !state.isSymbols && !state.isEmoji && rawCode.count == 1)
+        let isTopNumberDigit = state.isShowingTopNumberRow && numberRowThirdTextMap[rawCode] != nil
+        let xmlBadge: String? = (isBaseMode && !state.isSymbols && !state.isEmoji && rawCode.count == 1 && !isTopNumberDigit)
             ? state.engine?.getBadgeForChar(rawCode.first!, layer: "Base")
             : nil
         let hasXmlMapping = (xmlBadge != nil && xmlBadge != rawCode)
@@ -450,14 +524,11 @@ public struct KeyboardExtensionView: View {
             }
         }()
 
-        let customLongBadge: String? = (state.showThirdText && !state.isSymbols && !state.isEmoji && rawCode.count == 1)
-            ? state.engine?.getLongPressBadge(rawCode.first!)
-            : nil
-        let fallbackThird: String? = (state.showThirdText && !state.isSymbols && !state.isEmoji && rawCode.count == 1)
-            ? thirdTextMap[rawCode.lowercased()]
-            : nil
-        let thirdText = customLongBadge ?? fallbackThird
-        let isCustomLong = (customLongBadge != nil)
+        let longMeta = state.showThirdText
+            ? resolveLongPressHintAndOutput(for: rawCode)
+            : (hint: nil, output: nil, isCustomLong: false)
+        let thirdText = longMeta.hint
+        let isCustomLong = longMeta.isCustomLong
 
         let denseScale: CGFloat = (!state.isEmoji && !state.isSymbols && gridCols > 10)
             ? min(1.0, max(0.80, 10.0 / CGFloat(gridCols)))
@@ -533,17 +604,23 @@ public struct KeyboardExtensionView: View {
             triggerNormalTap(code: rawCode)
             return
         }
+        let lower = rawCode.lowercased()
+        let isTopNumberDigit = state.isNumberRowEnabled && numberRowThirdTextMap[lower] != nil
+        if isTopNumberDigit, let sym = numberRowThirdTextMap[lower] {
+            delegate?.didTapLongPressKey(sym)
+            return
+        }
         let customLong = state.engine?.getLongPressChar(ch)
         let badge = state.engine?.getBadgeForChar(ch, layer: "Base")
         let isPulliKey = (state.shiftMode == .base && badge == "\u{25CC}\u{0BCD}")
-        let lower = rawCode.lowercased()
         if customLong == nil && isPulliKey && !state.currentBufferText.isEmpty &&
            state.engine?.hasKeyMapping(state.currentBufferText + lower, layer: "Base") == true {
             // Holding the pulli key (e.g. 'g' in Tamil 26DT) while composing places the dot cleanly
             triggerNormalTap(code: lower)
             return
         }
-        if let longChar = customLong ?? thirdTextMap[lower] {
+        let resolved = resolveLongPressHintAndOutput(for: rawCode)
+        if let longChar = resolved.output {
             delegate?.didTapLongPressKey(longChar)
         } else {
             triggerNormalTap(code: rawCode)
@@ -552,7 +629,8 @@ public struct KeyboardExtensionView: View {
 
     private var shiftOrAbcButton: some View {
         let label: String = {
-            if state.isEmoji || state.isSymbols { return "ABC" }
+            if state.isEmoji { return "ABC" }
+            if state.isSymbols { return state.isSymbolsPage2 ? "?123" : "=\\<" }
             if state.isEnglishLayout {
                 if state.isCapsLock { return "⇪" }
                 return state.shiftMode == .capsEnglish ? "▲" : "⇧"
@@ -597,7 +675,7 @@ public struct KeyboardExtensionView: View {
             return
         }
         if state.isSymbols {
-            state.isSymbols = false
+            state.isSymbolsPage2.toggle()
             return
         }
         if state.isEnglishLayout {
@@ -687,6 +765,9 @@ public struct KeyboardExtensionView: View {
                         state.isDropdownOpen = false
                         state.isEmoji = false
                         state.isSymbols.toggle()
+                        if !state.isSymbols {
+                            state.isSymbolsPage2 = false
+                        }
                     }) {
                         Text((state.isSymbols || state.isEmoji) ? "ABC" : "?123")
                             .font(.system(size: 13 * state.fontScale, weight: .bold))
@@ -698,6 +779,7 @@ public struct KeyboardExtensionView: View {
                     Button(action: {
                         state.isDropdownOpen = false
                         state.isSymbols = false
+                        state.isSymbolsPage2 = false
                         state.isEmoji.toggle()
                     }) {
                         Text(state.isEmoji ? "ABC" : "😊")
@@ -799,6 +881,25 @@ public struct KeyboardExtensionView: View {
                                 .foregroundColor(thirdKeyAmberColor)
                                 .frame(width: 16)
                             Text("Show 3rd Key Hints")
+                                .font(.system(size: 12))
+                                .foregroundColor(primaryTextColor)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                    }
+                    Divider().background(Color(hexRgb: 0x38363F))
+
+                    Button(action: {
+                        state.isNumberRowEnabled.toggle()
+                        delegate?.didToggleNumberRow(state.isNumberRowEnabled)
+                    }) {
+                        HStack(spacing: 8) {
+                            Text(state.isNumberRowEnabled ? "☑" : "☐")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(enterKeyColor)
+                                .frame(width: 16)
+                            Text("🔢 Top Number Row")
                                 .font(.system(size: 12))
                                 .foregroundColor(primaryTextColor)
                             Spacer()

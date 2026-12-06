@@ -39,9 +39,14 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
     }
 
     private func observeStateLayoutChanges() {
-        Publishers.CombineLatest(viewState.$isSuggestionsEnabled, viewState.$isEmoji)
+        Publishers.CombineLatest4(
+            viewState.$isSuggestionsEnabled,
+            viewState.$isEmoji,
+            viewState.$isSymbols,
+            viewState.$isNumberRowEnabled
+        )
             .receive(on: RunLoop.main)
-            .sink { [weak self] _, _ in
+            .sink { [weak self] _, _, _, _ in
                 self?.updateResponsiveHeight()
             }
             .store(in: &cancellables)
@@ -88,9 +93,11 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         viewState.shiftMode = .base
         viewState.isCapsLock = false
         viewState.isSymbols = false
+        viewState.isSymbolsPage2 = false
         viewState.isEmoji = false
         viewState.isDropdownOpen = false
         viewState.showThirdText = KeymapStore.shared.isThirdTextEnabled()
+        viewState.isNumberRowEnabled = KeymapStore.shared.isNumberRowEnabled()
         viewState.isSuggestionsEnabled = KeymapStore.shared.isSuggestionsEnabled(for: parsed.info.id, language: parsed.info.language)
         updateActionKeyType()
         refreshKeymapList()
@@ -224,7 +231,7 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
     func didTapKey(_ text: String) {
         guard let eng = engine else { return }
 
-        if viewState.isEmoji || isEmojiText(text) {
+        if viewState.isEmoji || viewState.isSymbols || isEmojiText(text) {
             commitLearnedPrefix()
             eng.reset()
             viewState.suggestions = []
@@ -374,6 +381,11 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
     func didToggleThirdText(_ enabled: Bool) {
         KeymapStore.shared.setThirdTextEnabled(enabled)
         viewState.showThirdText = enabled
+    }
+
+    func didToggleNumberRow(_ enabled: Bool) {
+        KeymapStore.shared.setNumberRowEnabled(enabled)
+        viewState.isNumberRowEnabled = enabled
     }
 
     func didToggleSuggestions(_ enabled: Bool) {

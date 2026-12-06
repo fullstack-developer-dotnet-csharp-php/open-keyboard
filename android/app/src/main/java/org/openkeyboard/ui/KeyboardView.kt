@@ -28,6 +28,7 @@ class KeyboardView @JvmOverloads constructor(
         fun onSearch()
         fun onSuggestion(suggestion: String)
         fun onToggleThirdText(enabled: Boolean)
+        fun onToggleNumberRow(enabled: Boolean)
         fun onToggleSuggestions(enabled: Boolean)
     }
 
@@ -123,8 +124,10 @@ class KeyboardView @JvmOverloads constructor(
         }
 
     private var isSymbols = false
+    private var isSymbolsPage2 = false
     private var isEmoji = false
     val isEmojiMode: Boolean get() = isEmoji
+    val isSymbolsMode: Boolean get() = isSymbols
 
     // Gboard Official Dark Palette
     private val bgPaint = Paint().apply { color = Color.parseColor("#1C1B1F") }
@@ -219,6 +222,17 @@ class KeyboardView @JvmOverloads constructor(
             invalidate()
         }
 
+    var isNumberRowEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                computeKeyLayout()
+                computeDropdownMenuRect()
+                requestLayout()
+                invalidate()
+            }
+        }
+
     var isSuggestionsEnabled: Boolean = true
         set(value) {
             field = value
@@ -237,6 +251,39 @@ class KeyboardView @JvmOverloads constructor(
         "n" to "!", "m" to "?",
         "." to ","
     )
+
+    // Redesigned long-press symbol sets when dedicated Top Number Row (1–0) is active
+    private val numberRowThirdTextMap = mapOf(
+        "1" to "!", "2" to "@", "3" to "#", "4" to "$", "5" to "%",
+        "6" to "^", "7" to "&", "8" to "*", "9" to "(", "0" to ")"
+    )
+
+    private val extendedLetterThirdTextMap = mapOf(
+        "q" to "~", "w" to "`", "e" to "|", "r" to "=", "t" to "\\",
+        "y" to "^", "u" to "{", "i" to "}", "o" to "[", "p" to "]",
+        "a" to "@", "s" to "#", "d" to "₹", "f" to "_", "g" to "&",
+        "h" to "-", "j" to "+", "k" to "<", "l" to ">",
+        "z" to "*", "x" to "\"", "c" to "'", "v" to ":", "b" to ";",
+        "n" to "/", "m" to "?",
+        "." to ","
+    )
+
+    private fun resolveLongPressHintAndOutput(code: String): Triple<String?, String?, Boolean> {
+        if (code.length != 1) return Triple(null, null, false)
+        val ch = code[0]
+        val lower = code.lowercase()
+        if (isNumberRowEnabled && lower in numberRowThirdTextMap) {
+            val sym = numberRowThirdTextMap[lower]
+            return Triple(sym, sym, false)
+        }
+        val customBadge = engine?.getLongPressBadge(ch)
+        val customChar = engine?.getLongPressChar(ch)
+        if (customBadge != null || customChar != null) {
+            return Triple(customBadge ?: customChar, customChar ?: customBadge, true)
+        }
+        val fallback = if (isNumberRowEnabled) extendedLetterThirdTextMap[lower] else thirdTextMap[lower]
+        return Triple(fallback, fallback, false)
+    }
 
     private val keyHandler = Handler(Looper.getMainLooper())
     private var isDelRepeating = false
@@ -282,7 +329,7 @@ class KeyboardView @JvmOverloads constructor(
                     listener?.onKeyText(lowerCode)
                     invalidate()
                 } else {
-                    val longChar = customLong ?: thirdTextMap[lowerCode]
+                    val (_, longChar, _) = resolveLongPressHintAndOutput(pk.code)
                     if (longChar != null) {
                         isLongPressTriggered = true
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -319,7 +366,7 @@ class KeyboardView @JvmOverloads constructor(
     )
 
     private enum class KeyType {
-        NORMAL, SPECIAL, SPACE, ENTER, SHIFT, DEL, SYM, SMILEY, LANG, EMOJI_PREV, EMOJI_NEXT
+        NORMAL, SPECIAL, SPACE, ENTER, SHIFT, DEL, SYM, SYM_PAGE, SMILEY, LANG, EMOJI_PREV, EMOJI_NEXT
     }
 
     private val keyRects = ArrayList<KeyRect>()
@@ -349,6 +396,10 @@ class KeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun isShowingTopNumberRow(): Boolean {
+        return isNumberRowEnabled && !isSymbols && !isEmoji
+    }
+
     private fun effectiveTargetHeightDp(withHeader: Boolean): Float {
         val dm = resources.displayMetrics
         val screenHdp = dm.heightPixels / dm.density
@@ -360,7 +411,10 @@ class KeyboardView @JvmOverloads constructor(
             landscape -> (screenHdp * 0.44f).coerceIn(196f, 224f)
             else -> (screenHdp * 0.34f).coerceIn(255f, 285f)
         }
-        return if (withHeader) baseFullDp else (baseFullDp - effectiveHeaderHeightDp()).coerceAtLeast(155f)
+        val headerDp = if (withHeader) effectiveHeaderHeightDp() else 0f
+        val bodyDp = (baseFullDp - effectiveHeaderHeightDp()).coerceAtLeast(155f)
+        val scaledBodyDp = if (isShowingTopNumberRow()) bodyDp * 1.21f else bodyDp
+        return headerDp + scaledBodyDp
     }
 
     private val qwertyRow1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
@@ -398,9 +452,14 @@ class KeyboardView @JvmOverloads constructor(
         return defaultRow4
     }
 
+    private val numberRowKeys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
     private val symbolRow1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
     private val symbolRow2 = listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
     private val symbolRow3 = listOf("*", "\"", "'", ":", ";", "!", "?")
+
+    private val symbolPage2Row1 = listOf("~", "`", "|", "<", ">", "{", "}", "[", "]", "=")
+    private val symbolPage2Row2 = listOf("₹", "€", "£", "¥", "_", "\\", "^", "°", "•")
+    private val symbolPage2Row3 = listOf("©", "®", "™", "✓", "÷", "×", "§")
 
     // Smiley / Emoji Catalog (paginated 26 per page across 3 rows, customizable from settings)
     private var customEmojiCatalog: List<String> = org.openkeyboard.storage.KeymapRepository.DEFAULT_EMOJIS
@@ -470,15 +529,28 @@ class KeyboardView @JvmOverloads constructor(
         if (isDropdownOpen) isDropdownOpen = false
         if (isEmoji) isEmoji = false
         isSymbols = !isSymbols
+        isSymbolsPage2 = false
+        computeKeyLayout()
+        requestLayout()
+        invalidate()
+    }
+
+    fun toggleSymbolsPage() {
+        if (!isSymbols) return
+        isSymbolsPage2 = !isSymbolsPage2
         computeKeyLayout()
         invalidate()
     }
 
     fun toggleEmoji() {
         if (isDropdownOpen) isDropdownOpen = false
-        if (isSymbols) isSymbols = false
+        if (isSymbols) {
+            isSymbols = false
+            isSymbolsPage2 = false
+        }
         isEmoji = !isEmoji
         computeKeyLayout()
+        requestLayout()
         invalidate()
     }
 
@@ -528,11 +600,13 @@ class KeyboardView @JvmOverloads constructor(
         return dpVal * resources.displayMetrics.density
     }
 
+    private val DROPDOWN_FOOTER_COUNT = 4
+
     private fun computeDropdownMenuRect() {
         val itemH = dp(36f)
         val dividerH = dp(6f)
         val padV = dp(6f)
-        val totalContentH = padV * 2 + enabledKeymaps.size * itemH + dividerH + 3 * itemH
+        val totalContentH = padV * 2 + enabledKeymaps.size * itemH + dividerH + DROPDOWN_FOOTER_COUNT * itemH
         val headerOffset = if (isSuggestionsEnabled) dp(effectiveHeaderHeightDp()) else 0f
         val topLimit = headerOffset + dp(4f)
         val bottom = (langKeyRect.top - dp(4f)).coerceAtLeast(topLimit + dp(80f))
@@ -577,7 +651,7 @@ class KeyboardView @JvmOverloads constructor(
         val footerStart = keymapSectionH + dividerH
         if (contentY >= footerStart) {
             val footerIdx = ((contentY - footerStart) / itemH).toInt()
-            if (footerIdx in 0..2) {
+            if (footerIdx in 0 until DROPDOWN_FOOTER_COUNT) {
                 return enabledKeymaps.size + footerIdx
             }
         }
@@ -600,7 +674,9 @@ class KeyboardView @JvmOverloads constructor(
         val keyboardH = totalH - headerH
         val hMargin = dp(if (isTabletScreen()) 5f else KEY_H_MARGIN_DP)
         val vMargin = dp(if (isLandscapeScreen() && !isTabletScreen()) 3.5f else KEY_V_MARGIN_DP)
-        val rowH = (keyboardH - 5 * vMargin) / 4f
+        val showNumTop = isShowingTopNumberRow()
+        val numRows = if (showNumTop) 5 else 4
+        val rowH = (keyboardH - (numRows + 1) * vMargin) / numRows.toFloat()
 
         if (isSuggestionsEnabled) {
             // Top Header Rect (Dedicated for Text Suggestions!)
@@ -627,17 +703,17 @@ class KeyboardView @JvmOverloads constructor(
         // Row 1..4 keys resolved from XML header overrides (R1..R4, R1Size..R4Size) or default 10-9-7-6 layout
         val r1 = when {
             isEmoji -> emojiRow1
-            isSymbols -> symbolRow1
+            isSymbols -> if (isSymbolsPage2) symbolPage2Row1 else symbolRow1
             else -> resolveRowKeys(info?.row1Keys, info?.r1Size ?: 0, qwertyRow1, extendedRow1)
         }
         val r2 = when {
             isEmoji -> emojiRow2
-            isSymbols -> symbolRow2
+            isSymbols -> if (isSymbolsPage2) symbolPage2Row2 else symbolRow2
             else -> resolveRowKeys(info?.row2Keys, info?.r2Size ?: 0, qwertyRow2, extendedRow2)
         }
         val r3 = when {
             isEmoji -> emojiRow3
-            isSymbols -> symbolRow3
+            isSymbols -> if (isSymbolsPage2) symbolPage2Row3 else symbolRow3
             else -> resolveRowKeys(info?.row3Keys, info?.r3Size ?: 0, qwertyRow3, extendedRow3)
         }
         val r4 = when {
@@ -653,10 +729,23 @@ class KeyboardView @JvmOverloads constructor(
 
         val keyW = (totalW - (activeGridCols + 1) * hMargin) / activeGridCols.toFloat()
 
+        // Optional Top Number Row (1–0)
+        var y1Top = headerH + vMargin
+        if (showNumTop) {
+            val numKeyW = (totalW - (numberRowKeys.size + 1) * hMargin) / numberRowKeys.size.toFloat()
+            val y0Top = headerH + vMargin
+            val y0Bottom = y0Top + rowH
+            for (i in numberRowKeys.indices) {
+                val digit = numberRowKeys[i]
+                val xLeft = xOrigin + hMargin + i * (numKeyW + hMargin)
+                keyRects.add(KeyRect(RectF(xLeft, y0Top, xLeft + numKeyW, y0Bottom), digit, digit))
+            }
+            y1Top = y0Bottom + vMargin
+        }
+
         // Row 1
         val r1TotalW = r1.size * keyW + (r1.size - 1).coerceAtLeast(0) * hMargin
         val r1Indent = xOrigin + ((totalW - r1TotalW) / 2f).coerceAtLeast(hMargin)
-        val y1Top = headerH + vMargin
         val y1Bottom = y1Top + rowH
         for (i in r1.indices) {
             val key = r1[i]
@@ -677,7 +766,7 @@ class KeyboardView @JvmOverloads constructor(
             keyRects.add(KeyRect(RectF(xLeft, y2Top, xLeft + keyW, y2Bottom), code, code))
         }
 
-        // Row 3: Shift/ABC (left), center keys, Backspace (right)
+        // Row 3: Shift/ABC/Page2 (left), center keys, Backspace (right)
         val y3Top = y2Bottom + vMargin
         val y3Bottom = y3Top + rowH
         val minWingW = keyW * 1.15f
@@ -687,12 +776,13 @@ class KeyboardView @JvmOverloads constructor(
         } else keyW
         val shiftW = ((totalW - (r3.size * r3KeyW + (r3.size - 1).coerceAtLeast(0) * hMargin) - 4 * hMargin) / 2f).coerceAtLeast(minWingW)
 
-        // Shift / ABC key
+        // Shift / ABC / Extra Symbols Page 2 key
         val shiftKeyRect = RectF(xOrigin + hMargin, y3Top, xOrigin + hMargin + shiftW, y3Bottom)
         if (isEmoji) {
             keyRects.add(KeyRect(shiftKeyRect, "ABC", "ABC", KeyType.SYM))
         } else if (isSymbols) {
-            keyRects.add(KeyRect(shiftKeyRect, "ABC", "ABC", KeyType.SYM))
+            val pageLabel = if (isSymbolsPage2) "?123" else "=\\<"
+            keyRects.add(KeyRect(shiftKeyRect, "SYM_PAGE", pageLabel, KeyType.SYM_PAGE))
         } else {
             val shiftLabel = if (isEnglishLayout) {
                 if (isCapsLock) "\u21EA" // ⇪ (CAPS LOCK)
@@ -910,7 +1000,7 @@ class KeyboardView @JvmOverloads constructor(
                     tPaint.textSize = dp(15f)
                     canvas.drawText(k.label, k.rect.centerX(), y, tPaint)
                 }
-                KeyType.SPECIAL, KeyType.SYM, KeyType.DEL, KeyType.SHIFT -> {
+                KeyType.SPECIAL, KeyType.SYM, KeyType.SYM_PAGE, KeyType.DEL, KeyType.SHIFT -> {
                     val isShiftActive = (k.type == KeyType.SHIFT && (shiftMode == ShiftMode.CAPS_ENGLISH || (!isEnglishLayout && shiftMode == ShiftMode.SMALL_ENGLISH)))
                     val tPaint = if (isShiftActive) enterTextPaint else specialTextPaint
                     val y = k.rect.centerY() - (tPaint.descent() + tPaint.ascent()) / 2
@@ -923,7 +1013,8 @@ class KeyboardView @JvmOverloads constructor(
                     textPaint.textSize = fontSize
 
                     val isBaseMode = (shiftMode == ShiftMode.BASE)
-                    val xmlBadge = if (isBaseMode && !isSymbols && !isEmoji && k.code.length == 1) {
+                    val isTopNumberDigit = isShowingTopNumberRow() && k.code in numberRowThirdTextMap
+                    val xmlBadge = if (isBaseMode && !isSymbols && !isEmoji && k.code.length == 1 && !isTopNumberDigit) {
                         engine?.getBadgeForChar(k.code[0], "Base")
                     } else null
                     val hasXmlMapping = (xmlBadge != null && xmlBadge != k.code)
@@ -952,10 +1043,8 @@ class KeyboardView @JvmOverloads constructor(
 
                     // 3rd Text (Dedicated Top-Left corner space): XML-defined LongPress / 3rd character or Number/Symbol hints
                     if (showThirdText && !isSymbols && !isEmoji && k.code.length == 1) {
-                        val customBadge = engine?.getLongPressBadge(k.code[0])
-                        val thirdText = customBadge ?: thirdTextMap[k.code.lowercase()]
+                        val (thirdText, _, isCustomLongPress) = resolveLongPressHintAndOutput(k.code)
                         if (thirdText != null) {
-                            val isCustomLongPress = (customBadge != null)
                             thirdTextPaint.color = if (isCustomLongPress) Color.parseColor("#FFD54F") else Color.parseColor("#8E918F")
                             // Sizing with dedicated room: multi-char glyphs (e.g. ஸ்ரீ, க்ஷ) use 9dp so they never collide with center
                             thirdTextPaint.textSize = if (isCustomLongPress && thirdText.length > 1) dp(9f) else if (isCustomLongPress) dp(10.5f) else dp(9f)
@@ -984,7 +1073,8 @@ class KeyboardView @JvmOverloads constructor(
 
                 popupTextPaint.textSize = dp(24f)
                 val isBaseMode = (shiftMode == ShiftMode.BASE)
-                val xmlBadge = if (isBaseMode && !isSymbols && !isEmoji && pk.code.length == 1) {
+                val isTopNumberDigit = isShowingTopNumberRow() && pk.code in numberRowThirdTextMap
+                val xmlBadge = if (isBaseMode && !isSymbols && !isEmoji && pk.code.length == 1 && !isTopNumberDigit) {
                     engine?.getBadgeForChar(pk.code[0], "Base")
                 } else null
                 val previewText = when {
@@ -1074,10 +1164,22 @@ class KeyboardView @JvmOverloads constructor(
         }
         yTop += itemH
 
-        // 2. Toggle Word Suggestions
+        // 2. Toggle Top Number Row (1–0)
+        val numRowRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - rightPad, yTop + itemH)
+        if (numRowRect.bottom >= dropdownMenuRect.top && numRowRect.top <= dropdownMenuRect.bottom) {
+            if (pressedDropdownIndex == enabledKeymaps.size + 1) {
+                canvas.drawRoundRect(numRowRect, dp(6f), dp(6f), dropdownPressedBgPaint)
+            }
+            val numMark = if (isNumberRowEnabled) "[✓] " else "[  ] "
+            val numY = numRowRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
+            canvas.drawText("$numMark\uD83D\uDD22 Top Number Row", numRowRect.left + dp(10f), numY, dropdownSubTextPaint)
+        }
+        yTop += itemH
+
+        // 3. Toggle Word Suggestions
         val sugRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - rightPad, yTop + itemH)
         if (sugRect.bottom >= dropdownMenuRect.top && sugRect.top <= dropdownMenuRect.bottom) {
-            if (pressedDropdownIndex == enabledKeymaps.size + 1) {
+            if (pressedDropdownIndex == enabledKeymaps.size + 2) {
                 canvas.drawRoundRect(sugRect, dp(6f), dp(6f), dropdownPressedBgPaint)
             }
             val sugMark = if (isSuggestionsEnabled) "[✓] " else "[  ] "
@@ -1086,10 +1188,10 @@ class KeyboardView @JvmOverloads constructor(
         }
         yTop += itemH
 
-        // 3. Manage Keyboards option
+        // 4. Manage Keyboards option
         val manageRect = RectF(dropdownMenuRect.left + dp(4f), yTop, dropdownMenuRect.right - rightPad, yTop + itemH)
         if (manageRect.bottom >= dropdownMenuRect.top && manageRect.top <= dropdownMenuRect.bottom) {
-            if (pressedDropdownIndex == enabledKeymaps.size + 2) {
+            if (pressedDropdownIndex == enabledKeymaps.size + 3) {
                 canvas.drawRoundRect(manageRect, dp(6f), dp(6f), dropdownPressedBgPaint)
             }
             val manageY = manageRect.centerY() - (dropdownSubTextPaint.descent() + dropdownSubTextPaint.ascent()) / 2
@@ -1190,9 +1292,13 @@ class KeyboardView @JvmOverloads constructor(
                         listener?.onToggleThirdText(showThirdText)
                     } else if (idx == enabledKeymaps.size + 1) {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        isNumberRowEnabled = !isNumberRowEnabled
+                        listener?.onToggleNumberRow(isNumberRowEnabled)
+                    } else if (idx == enabledKeymaps.size + 2) {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         isSuggestionsEnabled = !isSuggestionsEnabled
                         listener?.onToggleSuggestions(isSuggestionsEnabled)
-                    } else if (idx == enabledKeymaps.size + 2) {
+                    } else if (idx == enabledKeymaps.size + 3) {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         listener?.onOpenSettings()
                     }
@@ -1365,6 +1471,7 @@ class KeyboardView @JvmOverloads constructor(
             KeyType.SYM -> {
                 if (isEmoji) toggleEmoji() else toggleSymbols()
             }
+            KeyType.SYM_PAGE -> toggleSymbolsPage()
             KeyType.SMILEY -> toggleEmoji()
             KeyType.EMOJI_PREV -> prevEmojiPage()
             KeyType.EMOJI_NEXT -> nextEmojiPage()
@@ -1386,7 +1493,7 @@ class KeyboardView @JvmOverloads constructor(
                 }
             }
             KeyType.NORMAL -> {
-                if (isEmoji) {
+                if (isEmoji || isSymbols) {
                     listener?.onKeyText(key.code)
                 } else if (isEnglishLayout) {
                     val out = if (shiftMode == ShiftMode.CAPS_ENGLISH) key.code.uppercase() else key.code.lowercase()

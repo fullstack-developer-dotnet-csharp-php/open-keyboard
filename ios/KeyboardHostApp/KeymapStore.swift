@@ -7,6 +7,7 @@ public class KeymapStore: ObservableObject {
     public static let appGroupId = "group.org.openkeyboard"
     private static let activeKeymapPref = "active_keymap_id"
     private static let showThirdTextPref = "show_third_text"
+    private static let showNumberRowPref = "pref_show_number_row"
     private static let suggestionsPrefPrefix = "suggestions_enabled_"
     private static let customEmojisPref = "pref_custom_emojis_v2"
     private static let defaultKeymapId = "English"
@@ -155,6 +156,16 @@ public class KeymapStore: ObservableObject {
 
     public func setThirdTextEnabled(_ enabled: Bool) {
         sharedDefaults?.set(enabled, forKey: KeymapStore.showThirdTextPref)
+        sharedDefaults?.synchronize()
+    }
+
+    public func isNumberRowEnabled() -> Bool {
+        guard let defaults = sharedDefaults else { return false }
+        return defaults.bool(forKey: KeymapStore.showNumberRowPref)
+    }
+
+    public func setNumberRowEnabled(_ enabled: Bool) {
+        sharedDefaults?.set(enabled, forKey: KeymapStore.showNumberRowPref)
         sharedDefaults?.synchronize()
     }
 
