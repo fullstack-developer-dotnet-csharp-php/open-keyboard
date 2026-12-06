@@ -65,9 +65,10 @@ jobs:
       - name: Package Simulator .app Zip (for Appetize.io / Cloud Simulators)
         working-directory: ./ios
         run: |
-          mkdir -p artifacts
-          cd build/sim/Build/Products/Debug-iphonesimulator
-          zip -qr ../../../../artifacts/OpenKeyboard-iOS-Simulator-App.zip OpenKeyboard.app
+          IOS_DIR="$(pwd)"
+          mkdir -p "$IOS_DIR/artifacts"
+          cd "$IOS_DIR/build/sim/Build/Products/Debug-iphonesimulator"
+          zip -qr "$IOS_DIR/artifacts/OpenKeyboard-iOS-Simulator-App.zip" OpenKeyboard.app
 
       - name: Build Unsigned Device Binary & Package .ipa (for Sideloadly / AltStore / Real-Device Cloud)
         working-directory: ./ios

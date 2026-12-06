@@ -9,8 +9,10 @@ class OpenKeyboardEngineTest {
 
     private fun openKeymapStream(filename: String): java.io.InputStream {
         val candidates = listOf(
+            java.io.File("../../keymaps/$filename"),
             java.io.File("../keymaps/$filename"),
             java.io.File("keymaps/$filename"),
+            java.io.File("src/main/assets/keymaps/$filename"),
             java.io.File("app/src/main/assets/keymaps/$filename"),
             java.io.File("D:/Users/Siva/Desktop/open-keyboard/keymaps/$filename")
         )
