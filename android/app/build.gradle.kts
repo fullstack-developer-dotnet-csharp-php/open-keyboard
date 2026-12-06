@@ -36,11 +36,11 @@ android {
         applicationId = System.getenv("ANDROID_APPLICATION_ID")?.takeIf { it.isNotBlank() }
             ?: findProperty("android.applicationId")?.toString()?.takeIf { it.isNotBlank() }
             ?: "org.openkeyboard"
-        minSdk = 21
+        minSdk = 24
         targetSdk = 36
         versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
             ?: findProperty("android.versionCode")?.toString()?.toIntOrNull()
-            ?: 2
+            ?: 3
         versionName = System.getenv("ANDROID_VERSION_NAME")?.takeIf { it.isNotBlank() }
             ?: findProperty("android.versionName")?.toString()?.takeIf { it.isNotBlank() }
             ?: "2.0.1"

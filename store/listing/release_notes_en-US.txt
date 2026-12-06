@@ -1,0 +1,6 @@
+First release.
+- Tamil26, Tamil 26DT, Simple, SimpleDT, Tamil 99 and English layouts
+- Tamil and English word suggestions with on-device learning
+- Import custom XML keymaps
+- Customizable emoji panel
+- Fully offline, no data collected
