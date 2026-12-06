@@ -27,7 +27,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🌐 Open Keyboard"
+                    android:text="🌐 Open Tamil Keyboard"
                     android:textColor="@color/key_accent"
                     android:textSize="22sp"
                     android:textStyle="bold" />

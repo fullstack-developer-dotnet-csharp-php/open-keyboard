@@ -1,12 +1,18 @@
 package org.openkeyboard.service
 
 import android.content.Intent
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.openkeyboard.engine.OpenKeyboardEngine
 import org.openkeyboard.storage.KeymapRepository
 import org.openkeyboard.suggestions.SuggestionManager
@@ -26,21 +32,65 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         suggestionManager = SuggestionManager(this)
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        applyEdgeToEdgeWindowInsets()
+    }
+
+    private fun applyEdgeToEdgeWindowInsets() {
+        val win = window?.window ?: return
+        WindowCompat.setDecorFitsSystemWindows(win, false)
+        WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = false
+    }
+
     override fun onCreateInputView(): View {
-        val view = KeyboardView(this).apply {
+        applyEdgeToEdgeWindowInsets()
+
+        val container = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#1C1B1F"))
             layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val view = KeyboardView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             listener = this@OpenKeyboardService
         }
+        container.addView(view)
+
+        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
+            val sysInsets = insets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            // Keep bottom keyboard row clear of 3-button / gesture navigation bars (Android 15/16 edge-to-edge)
+            v.setPadding(sysInsets.left, 0, sysInsets.right, sysInsets.bottom)
+            insets
+        }
+        container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                ViewCompat.requestApplyInsets(v)
+            }
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
+
         keyboardView = view
         reloadEngine()
-        return view
+        return container
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        applyEdgeToEdgeWindowInsets()
+        keyboardView?.parent?.let { parent ->
+            if (parent is View) {
+                ViewCompat.requestApplyInsets(parent)
+            }
+        }
         reloadEngine()
         engine?.reset()
         keyboardView?.currentBufferText = ""

@@ -1,6 +1,6 @@
 # Google Play Store Upload & GitHub CI/CD Setup Guide
 
-This guide explains how to publish **Open Keyboard** to the **Google Play Store** and configure direct automated updates from **GitHub Actions**.
+This guide explains how to publish **Open Tamil Keyboard** to the **Google Play Store** and configure direct automated updates from **GitHub Actions**.
 
 ---
 
@@ -52,7 +52,7 @@ Google requires the **very first** `.aab` of a new app to be uploaded manually i
    ```
    Output file: `android/app/build/outputs/bundle/release/app-release.aab`
 2. Open **Google Play Console** → **Create app**:
-   - App name: `Open Keyboard`
+   - App name: `Open Tamil Keyboard`
    - Default language: English (United States)
    - App type: **App**, Pricing: **Free**
 3. Complete **App Content** checklists:
@@ -75,7 +75,7 @@ Google requires the **very first** `.aab` of a new app to be uploaded manually i
 3. Open that service account → **Keys → Add Key → Create new key → JSON** and download the `.json` file.
 4. Go back to **Google Play Console → Users and permissions → Invite new users**:
    - Paste the Service Account **email** (`...@...gserviceaccount.com`)
-   - Grant **Release to testing tracks** + **Release apps to production** (under **App permissions** for `Open Keyboard`, or Account permissions) → **Invite user / Save**.
+   - Grant **Release to testing tracks** + **Release apps to production** (under **App permissions** for `Open Tamil Keyboard`, or Account permissions) → **Invite user / Save**.
 
 ### Step B: Add 5 Secrets in GitHub
 In your GitHub repository → **Settings → Secrets and variables → Actions → Repository secrets**, add:

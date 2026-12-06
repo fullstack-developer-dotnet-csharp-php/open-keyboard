@@ -18,7 +18,7 @@ struct ContentView: View {
             List {
                 Section(header: Text("iOS Keyboard Setup").font(.subheadline).bold()) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("To use Open Keyboard across all apps:")
+                        Text("To use Open Tamil Keyboard across all apps:")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
 
@@ -30,13 +30,13 @@ struct ContentView: View {
 
                         HStack(alignment: .top, spacing: 10) {
                             Text("2.").bold()
-                            Text("Tap **Add New Keyboard...** and select **Open Keyboard**")
+                            Text("Tap **Add New Keyboard...** and select **Open Tamil Keyboard**")
                         }
                         .font(.footnote)
 
                         HStack(alignment: .top, spacing: 10) {
                             Text("3.").bold()
-                            Text("Tap Open Keyboard and toggle **Allow Full Access** (required for custom XML imports)")
+                            Text("Tap Open Tamil Keyboard and toggle **Allow Full Access** (required for custom XML imports)")
                         }
                         .font(.footnote)
                     }
@@ -188,7 +188,7 @@ struct ContentView: View {
                 }
             }
             .listStyle(InsetGroupedListStyle())
-            .navigationTitle("Open Keyboard")
+            .navigationTitle("Open Tamil Keyboard")
             .fileImporter(
                 isPresented: $showImporter,
                 allowedContentTypes: [UTType.xml, UTType(filenameExtension: "xml") ?? .xml],
