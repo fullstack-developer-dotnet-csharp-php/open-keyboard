@@ -80,13 +80,21 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
           else
-            VERSION_NAME="2.0.1"
+            VERSION_NAME="2.1.0"
+          fi
+          if [ -n "${{ github.event.inputs.track }}" ]; then
+            PLAY_TRACK="${{ github.event.inputs.track }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v*-* ]]; then
+            PLAY_TRACK="internal"
+          else
+            PLAY_TRACK="production"
           fi
           APP_ID="${{ github.event.inputs.application_id || vars.ANDROID_APPLICATION_ID || 'org.openkeyboard' }}"
           echo "ANDROID_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
           echo "ANDROID_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
           echo "ANDROID_APPLICATION_ID=${APP_ID}" >> "$GITHUB_ENV"
-          echo "Building ${APP_ID} versionName=${VERSION_NAME} versionCode=${VERSION_CODE}"
+          echo "PLAY_TRACK=${PLAY_TRACK}" >> "$GITHUB_ENV"
+          echo "Building ${APP_ID} versionName=${VERSION_NAME} versionCode=${VERSION_CODE} track=${PLAY_TRACK}"
 
       - name: Build Signed Release Android App Bundle (.aab)
         working-directory: ./android
@@ -115,5 +123,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ github.event.inputs.application_id || vars.ANDROID_APPLICATION_ID || 'org.openkeyboard' }}
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          track: ${{ github.event.inputs.track || 'internal' }}
+          tracks: ${{ env.PLAY_TRACK }}
           status: ${{ github.event.inputs.release_status || 'completed' }}
