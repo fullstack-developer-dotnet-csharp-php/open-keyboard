@@ -297,22 +297,40 @@ class OpenKeyboardEngineTest {
         assertEquals("", engine.handleKeyPress('g').insertText)
         assertEquals(1, engine.handleBackspace().deleteCount)
 
-        // Tamil 26 vowel lengthening with 'g': hg->ஆ, jg->ஈ, kg->ஊ, lg->ஏ, ng->ஓ
+        // Tamil 26DT uyir + 'g': hg->அஃ, jg->இஃ, kg->உஃ, lg->எஃ, yg->ஐஃ, ng->ஒஃ (double-tap = long vowel)
         engine.reset()
         assertEquals("அ", engine.handleKeyPress('h').insertText)
-        assertEquals("ஆ", engine.handleKeyPress('g').insertText)
+        assertEquals("அஃ", engine.handleKeyPress('g').insertText)
+        engine.reset()
+        assertEquals("அ", engine.handleKeyPress('h').insertText)
+        assertEquals("ஆ", engine.handleKeyPress('h').insertText)
         engine.reset()
         assertEquals("இ", engine.handleKeyPress('j').insertText)
-        assertEquals("ஈ", engine.handleKeyPress('g').insertText)
+        assertEquals("இஃ", engine.handleKeyPress('g').insertText)
+        engine.reset()
+        assertEquals("இ", engine.handleKeyPress('j').insertText)
+        assertEquals("ஈ", engine.handleKeyPress('j').insertText)
         engine.reset()
         assertEquals("உ", engine.handleKeyPress('k').insertText)
-        assertEquals("ஊ", engine.handleKeyPress('g').insertText)
+        assertEquals("உஃ", engine.handleKeyPress('g').insertText)
+        engine.reset()
+        assertEquals("உ", engine.handleKeyPress('k').insertText)
+        assertEquals("ஊ", engine.handleKeyPress('k').insertText)
         engine.reset()
         assertEquals("எ", engine.handleKeyPress('l').insertText)
-        assertEquals("ஏ", engine.handleKeyPress('g').insertText)
+        assertEquals("எஃ", engine.handleKeyPress('g').insertText)
+        engine.reset()
+        assertEquals("எ", engine.handleKeyPress('l').insertText)
+        assertEquals("ஏ", engine.handleKeyPress('l').insertText)
+        engine.reset()
+        assertEquals("ஐ", engine.handleKeyPress('y').insertText)
+        assertEquals("ஐஃ", engine.handleKeyPress('g').insertText)
         engine.reset()
         assertEquals("ஒ", engine.handleKeyPress('n').insertText)
-        assertEquals("ஓ", engine.handleKeyPress('g').insertText)
+        assertEquals("ஒஃ", engine.handleKeyPress('g').insertText)
+        engine.reset()
+        assertEquals("ஒ", engine.handleKeyPress('n').insertText)
+        assertEquals("ஓ", engine.handleKeyPress('n').insertText)
 
         // Consonant + vowel lengthening with 'g' (sjg->கீ, skg->கூ, slg->கே, sng->கோ)
         engine.reset()
@@ -463,6 +481,26 @@ class OpenKeyboardEngineTest {
             'b' to "ஐ", 'n' to "ஒ", 'm' to "ஔ"
         )
         for ((k, exp) in r3Expected) assertEquals("Row3 $k", exp, engine.getBadgeForChar(k))
+
+        // SimpleDT uyir + 'l': zl->அஃ, xl->இஃ, cl->உஃ, vl->எஃ, bl->ஐஃ, nl->ஒஃ (double-tap = long vowel)
+        for ((vKey, shortChar, longChar) in listOf(
+            Triple('z', "அ", "ஆ"),
+            Triple('x', "இ", "ஈ"),
+            Triple('c', "உ", "ஊ"),
+            Triple('v', "எ", "ஏ"),
+            Triple('n', "ஒ", "ஓ")
+        )) {
+            engine.reset()
+            assertEquals(shortChar, engine.handleKeyPress(vKey).insertText)
+            assertEquals("${shortChar}ஃ", engine.handleKeyPress('l').insertText)
+            engine.reset()
+            assertEquals(shortChar, engine.handleKeyPress(vKey).insertText)
+            assertEquals(longChar, engine.handleKeyPress(vKey).insertText)
+        }
+        engine.reset()
+        assertEquals("ஐ", engine.handleKeyPress('b').insertText)
+        assertEquals("ஐஃ", engine.handleKeyPress('l').insertText)
+        engine.reset()
 
         // u -> த, ul -> த், kl -> ன் (no Sanskrit on l!), qz -> கா
         assertEquals("த", engine.handleKeyPress('u').insertText)

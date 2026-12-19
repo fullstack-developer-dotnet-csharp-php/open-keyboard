@@ -504,14 +504,30 @@ async function typeKeySequence(page, keys) {
   console.log(`Tamil 26DT: standalone g -> '${dtOut}' (expected empty '')`);
   if (dtOut !== '') throw new Error(`Expected standalone g to print nothing '', got '${dtOut}'`);
 
-  // hg -> ஆ, sjg -> கீ, sgh -> க
+  // hg -> அஃ, hh -> ஆ, sjg -> கீ, sgh -> க
   await page.click('#btnClear');
   await dtKeyH.click();
   await dtKeyG.click();
   await page.waitForTimeout(100);
   dtOut = await page.inputValue('#editor');
-  console.log('Tamil 26DT: typed hg ->', dtOut, '(expected ஆ)');
+  console.log('Tamil 26DT: typed hg ->', dtOut, '(expected அஃ)');
+  if (dtOut !== 'அஃ') throw new Error(`Expected 'அஃ', got '${dtOut}'`);
+
+  await page.click('#btnClear');
+  await dtKeyH.click();
+  await dtKeyH.click();
+  await page.waitForTimeout(100);
+  dtOut = await page.inputValue('#editor');
+  console.log('Tamil 26DT: typed hh ->', dtOut, '(expected ஆ)');
   if (dtOut !== 'ஆ') throw new Error(`Expected 'ஆ', got '${dtOut}'`);
+
+  for (const [k, exp] of [['j', 'இஃ'], ['k', 'உஃ'], ['l', 'எஃ'], ['y', 'ஐஃ'], ['n', 'ஒஃ']]) {
+    await page.click('#btnClear');
+    await typeKeySequence(page, [k, 'g']);
+    const out = await page.inputValue('#editor');
+    if (out !== exp) throw new Error(`Tamil 26DT ${k}+g expected '${exp}', got '${out}'`);
+  }
+  console.log('✓ Verified Tamil 26DT uyir + g -> uyir + ஃ (hg/jg/kg/lg/yg/ng)!');
 
   await page.click('#btnClear');
   const dtKeyJ = page.locator('.gboard-key:has(.key-hint-badge:text-is("j")), .gboard-key:has(.key-main-text:text-is("இ"))').first();
@@ -612,7 +628,21 @@ async function typeKeySequence(page, keys) {
   await typeKeySequence(page, ['d', 'd']);
   const sdtDd = await page.inputValue('#editor');
   if (sdtDd !== 'லல') throw new Error(`SimpleDT d+d expected 'லல', got '${sdtDd}'`);
-  console.log('✓ Verified SimpleDT Layout keycaps and typing!');
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['z', 'l']);
+  const sdtZl = await page.inputValue('#editor');
+  if (sdtZl !== 'அஃ') throw new Error(`SimpleDT z+l expected 'அஃ', got '${sdtZl}'`);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['z', 'z']);
+  const sdtZz = await page.inputValue('#editor');
+  if (sdtZz !== 'ஆ') throw new Error(`SimpleDT z+z expected 'ஆ', got '${sdtZz}'`);
+  for (const [k, exp] of [['x', 'இஃ'], ['c', 'உஃ'], ['v', 'எஃ'], ['b', 'ஐஃ'], ['n', 'ஒஃ']]) {
+    await page.click('#btnClear');
+    await typeKeySequence(page, [k, 'l']);
+    const out = await page.inputValue('#editor');
+    if (out !== exp) throw new Error(`SimpleDT ${k}+l expected '${exp}', got '${out}'`);
+  }
+  console.log('✓ Verified SimpleDT Layout keycaps and typing (incl. zl/xl/cl/vl/bl/nl -> uyir + ஃ)!');
   await page.screenshot({ path: path.join(artDir, 'test_simpledt_verified.png') });
 
   // 10. Verifying Keyboard Selection dropdown shows only the 6 supported layouts & is scrollable
