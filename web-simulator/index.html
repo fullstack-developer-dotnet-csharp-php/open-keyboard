@@ -442,17 +442,99 @@
         <button class="action-btn" id="btnSaveEmojis">💾 Save Emojis</button>
         <button class="action-btn" id="btnResetEmojis">↺ Reset</button>
       </div>
+      <div style="border-top:1px solid #38363F; margin-top:12px; padding-top:10px;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#E6E1E5; font-size:13px; margin-bottom:6px; text-transform:none; letter-spacing:normal;">
+          <input type="checkbox" id="chkDontLearnTyping" checked style="width:16px; height:16px; accent-color:#A8C7FA; cursor:pointer;">
+          <span>Don't learn from my typing (learn only if permitted)</span>
+        </label>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span id="txtLearnedStatus" style="font-size:12px; color:#C4C7C5;">Typing learning is OFF (learns only if permitted) • 0 Tamil, 0 English</span>
+          <button class="action-btn" id="btnClearLearned">🗑️ Clear Learned</button>
+        </div>
+      </div>
     </div>
 
-    <footer style="text-align:center; color:#8E918F; font-size:13px; padding:12px 0 24px;">
+    <footer style="text-align:center; color:#8E918F; font-size:13px; padding:12px 0 8px;">
       Developed and maintained By
       <a href="https://www.linkedin.com/in/fullstack-developer-dotnet-csharp-php/" target="_blank" rel="noopener noreferrer" style="color:#A8C7FA; font-weight:600; text-decoration:underline;">Kavin Tech Services</a>
     </footer>
+
+    <!-- Compact Buy Coffee or Toffee Support Bar -->
+    <div class="card" style="margin-top:4px; margin-bottom:20px; padding:8px 12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <span style="font-size:12px; font-weight:600; color:#C4C7C5;">☕ Buy Coffee or Toffee for me ❤️</span>
+        <button class="action-btn" id="btnSupportInfo" title="Why your support matters" style="padding:3px 8px; font-size:11px;">ℹ️</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
+        <span id="txtUpiId" style="font-size:13px; font-weight:700; color:#A8C7FA; user-select:all;">siva585@federal</span>
+        <div style="display:flex; gap:6px;">
+          <button class="action-btn" id="btnViewQr" style="padding:3px 10px; font-size:11px;">📷 QR</button>
+          <button class="action-btn" id="btnCopyUpi" style="padding:3px 10px; font-size:11px;">📋 Copy</button>
+        </div>
+      </div>
+      <div id="supportQrBox" style="display:none; margin-top:8px; text-align:center; padding:10px; background:#121216; border:1px solid #38363F; border-radius:8px;">
+        <img src="upi_qr_siva.png" alt="UPI QR for siva585@federal" style="width:180px; height:180px; background:#ffffff; padding:8px; border-radius:8px; display:block; margin:0 auto 8px;">
+        <a id="btnDownloadQr" href="upi_qr_siva.png" download="open-tamil-keyboard-upi-qr.png" class="action-btn" style="display:inline-block; text-decoration:none; padding:4px 12px; font-size:11px;">⬇️ Download QR</a>
+      </div>
+      <div id="supportInfoBox" style="display:none; margin-top:6px; padding:8px; background:#121216; border:1px solid #38363F; border-radius:8px; font-size:11px; color:#C4C7C5;">
+        We are not collecting any data and we are not selling any ads. We keep this updated only through your voluntary support.
+      </div>
+    </div>
   </div>
 
   <script src="bundled_keymaps.js"></script>
   <script>
     class OpenXmlParser {
+      static validateAndParse(xmlString) {
+        if (typeof xmlString !== "string" || xmlString.trim().length === 0) {
+          throw new Error("XML file is empty.");
+        }
+        if (xmlString.length > 5 * 1024 * 1024) {
+          throw new Error("XML file exceeds 5 MB limit.");
+        }
+        const trimmed = xmlString.replace(/^\uFEFF/, "").trim();
+        if (!trimmed.startsWith("<")) {
+          throw new Error("File is not valid XML.");
+        }
+        const prefixUpper = trimmed.slice(0, 2048).toUpperCase();
+        if (prefixUpper.includes("<!DOCTYPE") || prefixUpper.includes("<!ENTITY")) {
+          throw new Error("DOCTYPE / ENTITY declarations are not allowed.");
+        }
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(trimmed, "text/xml");
+        if (xmlDoc.getElementsByTagName("parsererror").length > 0) {
+          throw new Error("Malformed XML syntax.");
+        }
+        const rootName = (xmlDoc.documentElement && xmlDoc.documentElement.tagName) ? xmlDoc.documentElement.tagName : "";
+        if (rootName.toLowerCase() !== "table" && rootName.toLowerCase() !== "keymap") {
+          throw new Error(`Invalid root element <${rootName || "none"}> (expected <Table>).`);
+        }
+        const hasHeader = xmlDoc.getElementsByTagName("Header").length > 0;
+        const hasData = xmlDoc.getElementsByTagName("Data").length > 0;
+        if (!hasHeader && !hasData) {
+          throw new Error("Keymap XML must contain <Header> or <Data> section.");
+        }
+        const mapNodes = xmlDoc.getElementsByTagName("Map");
+        for (let i = 0; i < mapNodes.length; i++) {
+          const mapEl = mapNodes[i];
+          const keysNode = mapEl.getElementsByTagName("Keys")[0];
+          const charNode = mapEl.getElementsByTagName("Character")[0];
+          const displayNode = mapEl.getElementsByTagName("Display")[0];
+          if (!keysNode || (!charNode && !displayNode)) {
+            throw new Error("Malformed <Map> rule missing <Keys> or <Character>/<Display>.");
+          }
+          const keysHex = keysNode.textContent.trim();
+          if (!keysHex || keysHex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(keysHex)) {
+            throw new Error(`Invalid hex <Keys> value '${keysHex}'.`);
+          }
+        }
+        const parsed = OpenXmlParser.parse(trimmed);
+        if (parsed.mappings.size === 0 && parsed.language.toLowerCase() !== "english") {
+          throw new Error("Keymap XML contains no valid <Map> rules.");
+        }
+        return parsed;
+      }
+
       static parse(xmlString) {
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(xmlString, "text/xml");
@@ -892,8 +974,24 @@
     ];
     const simLearnedTamil = new Map();
     const simLearnedEnglish = new Map();
+    let dontLearnFromTyping = true;
+    try { dontLearnFromTyping = localStorage.getItem("open_keyboard_dont_learn_typing") !== "false"; } catch (_) {}
+
+    function updateLearnedStatusUi() {
+      const chk = document.getElementById("chkDontLearnTyping");
+      if (chk) chk.checked = dontLearnFromTyping;
+      const lbl = document.getElementById("txtLearnedStatus");
+      if (lbl) {
+        const tCount = simLearnedTamil.size;
+        const eCount = simLearnedEnglish.size;
+        lbl.textContent = dontLearnFromTyping
+          ? `Typing learning is OFF (learns only if permitted) • Saved: ${tCount} Tamil, ${eCount} English`
+          : `Learning permitted (on-device only): ${tCount} Tamil, ${eCount} English`;
+      }
+    }
 
     function learnSimWord(word, isExplicit = false) {
+      if (dontLearnFromTyping) return;
       const clean = (word || "").trim();
       if (clean.length < 2) return;
       const isTamil = /[\u0B80-\u0BFF]/.test(clean);
@@ -904,6 +1002,7 @@
         const low = clean.toLowerCase();
         simLearnedEnglish.set(low, (simLearnedEnglish.get(low) || 0) + delta);
       }
+      updateLearnedStatusUi();
     }
 
     function getTrailingWordPrefix() {
@@ -1632,17 +1731,28 @@
       }
     });
 
-    // File Upload
+    // File Upload (with strict pre-load XML validation)
     document.getElementById("fileInput").onchange = (e) => {
       const file = e.target.files?.[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = (evt) => {
-          loadKeymap(evt.target.result);
-          document.getElementById("uploadText").textContent = `✅ ${file.name}`;
-        };
-        reader.readAsText(file);
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        document.getElementById("uploadText").textContent = "❌ Invalid XML: exceeds 5 MB limit";
+        e.target.value = "";
+        return;
       }
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const xmlText = evt.target.result;
+          OpenXmlParser.validateAndParse(xmlText);
+          loadKeymap(xmlText);
+          document.getElementById("uploadText").textContent = `✅ ${file.name}`;
+        } catch (err) {
+          document.getElementById("uploadText").textContent = `❌ Invalid XML: ${err.message || err}`;
+          e.target.value = "";
+        }
+      };
+      reader.readAsText(file);
     };
 
     document.getElementById("btnCopy").onclick = () => {
@@ -1705,6 +1815,52 @@
       }
     });
 
+    const chkDontLearnEl = document.getElementById("chkDontLearnTyping");
+    if (chkDontLearnEl) {
+      chkDontLearnEl.checked = dontLearnFromTyping;
+      chkDontLearnEl.onchange = () => {
+        dontLearnFromTyping = chkDontLearnEl.checked;
+        try { localStorage.setItem("open_keyboard_dont_learn_typing", String(dontLearnFromTyping)); } catch (_) {}
+        updateLearnedStatusUi();
+      };
+    }
+
+    const btnClearLearnedEl = document.getElementById("btnClearLearned");
+    if (btnClearLearnedEl) {
+      btnClearLearnedEl.onclick = () => {
+        simLearnedTamil.clear();
+        simLearnedEnglish.clear();
+        updateLearnedStatusUi();
+        updateSimSuggestions();
+      };
+    }
+
+    const btnSupportInfoEl = document.getElementById("btnSupportInfo");
+    if (btnSupportInfoEl) {
+      btnSupportInfoEl.onclick = () => {
+        const box = document.getElementById("supportInfoBox");
+        if (box) box.style.display = (box.style.display === "none") ? "block" : "none";
+      };
+    }
+
+    const btnViewQrEl = document.getElementById("btnViewQr");
+    if (btnViewQrEl) {
+      btnViewQrEl.onclick = () => {
+        const box = document.getElementById("supportQrBox");
+        if (box) box.style.display = (box.style.display === "none") ? "block" : "none";
+      };
+    }
+
+    const btnCopyUpiEl = document.getElementById("btnCopyUpi");
+    if (btnCopyUpiEl) {
+      btnCopyUpiEl.onclick = () => {
+        if (navigator.clipboard) navigator.clipboard.writeText("siva585@federal").catch(() => {});
+        btnCopyUpiEl.textContent = "✓ Copied";
+        setTimeout(() => { btnCopyUpiEl.textContent = "📋 Copy"; }, 1800);
+      };
+    }
+
+    updateLearnedStatusUi();
     initKeymaps();
   </script>
 </body>

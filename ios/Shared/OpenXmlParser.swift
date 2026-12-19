@@ -64,6 +64,64 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
     private var currentThirdKeyAttr = ""
     private var currentThirdDisplayAttr = ""
     private var currentText = ""
+    private var rootTag = ""
+    private var hasHeader = false
+    private var hasData = false
+    private var malformedMapCount = 0
+    private var firstMalformedReason: String? = nil
+
+    public static func validateAndParse(data: Data, filename: String, isBuiltIn: Bool = false) throws -> ParsedKeymap {
+        guard !data.isEmpty else {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "XML file is empty"])
+        }
+        guard data.count <= 5 * 1024 * 1024 else {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "XML file exceeds 5 MB limit"])
+        }
+        guard let rawText = String(data: data, encoding: .utf8) else {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "XML file must be valid UTF-8 text"])
+        }
+        let trimmed = rawText.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF} \t\r\n"))
+        guard trimmed.hasPrefix("<") else {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "File is not valid XML"])
+        }
+        let prefixUpper = String(trimmed.prefix(2048)).uppercased()
+        if prefixUpper.contains("<!DOCTYPE") || prefixUpper.contains("<!ENTITY") {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "DOCTYPE / ENTITY declarations are not allowed in keymap XML"])
+        }
+
+        let parser = OpenXmlParser()
+        let xmlParser = XMLParser(data: data)
+        xmlParser.delegate = parser
+        guard xmlParser.parse() else {
+            let reason = xmlParser.parserError?.localizedDescription ?? "Malformed XML syntax"
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: reason])
+        }
+
+        guard parser.rootTag.caseInsensitiveCompare("Table") == .orderedSame ||
+              parser.rootTag.caseInsensitiveCompare("Keymap") == .orderedSame else {
+            let found = parser.rootTag.isEmpty ? "none" : parser.rootTag
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid root element <\(found)> (expected <Table>)"])
+        }
+        guard parser.hasHeader || parser.hasData else {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "Keymap XML must contain <Header> or <Data> section"])
+        }
+        if parser.malformedMapCount > 0 {
+            let msg = parser.firstMalformedReason ?? "Found \(parser.malformedMapCount) malformed <Map> rule(s) in XML"
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+
+        let totalRules = parser.layerMappings.isEmpty
+            ? parser.mappings.count
+            : parser.layerMappings.values.reduce(0) { $0 + $1.count }
+        if totalRules == 0 && parser.language.caseInsensitiveCompare("English") != .orderedSame {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "Keymap XML contains no valid <Map> rules"])
+        }
+
+        guard let parsed = parse(data: data, filename: filename, isBuiltIn: isBuiltIn) else {
+            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid XML keymap file"])
+        }
+        return parsed
+    }
 
     public static func parse(data: Data, filename: String, isBuiltIn: Bool = false) -> ParsedKeymap? {
         let parser = OpenXmlParser()
@@ -135,6 +193,14 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
     public func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
         currentElement = elementName
         currentText = ""
+        if rootTag.isEmpty {
+            rootTag = elementName
+        }
+        if elementName.caseInsensitiveCompare("Header") == .orderedSame {
+            hasHeader = true
+        } else if elementName.caseInsensitiveCompare("Data") == .orderedSame {
+            hasData = true
+        }
         if elementName.caseInsensitiveCompare("Character") == .orderedSame {
             hasCharacterTag = true
         } else if elementName.caseInsensitiveCompare("Map") == .orderedSame ||
@@ -199,7 +265,8 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
             currentThirdDisplayHex = trimmed
         case "Map", "ThirdKey", "LongPress":
             let targetHex = hasCharacterTag ? currentCharacterHex : currentDisplayHex
-            if !currentKeysHex.isEmpty && (hasCharacterTag || !targetHex.isEmpty) {
+            let hasValidHexKeys = !currentKeysHex.isEmpty && currentKeysHex.count % 2 == 0 && currentKeysHex.allSatisfy({ $0.isHexDigit })
+            if hasValidHexKeys && (hasCharacterTag || !targetHex.isEmpty) {
                 let keyStr = OpenXmlParser.hexToKeys(currentKeysHex)
                 let charStr = OpenXmlParser.parseDisplayOrChar(targetHex)
                 let displayStr = !currentDisplayHex.isEmpty ? OpenXmlParser.parseDisplayOrChar(currentDisplayHex) : charStr
@@ -262,6 +329,13 @@ public class OpenXmlParser: NSObject, XMLParserDelegate {
                     longPressMappings[upper] = thirdChar
                     longPressBadges[lower] = thirdDisp
                     longPressBadges[upper] = thirdDisp
+                }
+            } else {
+                malformedMapCount += 1
+                if firstMalformedReason == nil {
+                    firstMalformedReason = !hasValidHexKeys
+                        ? "Invalid hex <Keys> value '\(currentKeysHex)'"
+                        : "Malformed <\(elementName)> entry missing <Character>/<Display>"
                 }
             }
             currentCharacterHex = ""

@@ -18,15 +18,24 @@ class KeymapRepository(private val context: Context) {
         if (!customDir.exists()) {
             customDir.mkdirs()
         }
-        // Ensure English is set as default active keymap
-        if (!prefs.getBoolean("migrated_default_english_v3", false)) {
-            val current = getEnabledKeymapIds().toMutableSet()
-            current.add("English")
-            prefs.edit()
-                .putString(PREF_ACTIVE_KEYMAP_ID, "English")
-                .putStringSet(PREF_ENABLED_KEYMAP_IDS, current)
-                .putBoolean("migrated_default_english_v3", true)
-                .apply()
+        // One-time migration for default built-in list so user turn-off choices are preserved afterwards
+        if (!prefs.getBoolean(PREF_MIGRATED_BUILTINS_V4, false)) {
+            val savedRaw = prefs.getString(PREF_ENABLED_KEYMAP_ORDER_LIST, null)
+            if (savedRaw.isNullOrBlank()) {
+                saveEnabledOrderedList(listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT", "Tamil 99"))
+            } else {
+                val list = savedRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != "Tamil26ADN" }.toMutableList()
+                if (!list.contains("English")) list.add(0, "English")
+                if (!list.contains("Tamil 26DT")) {
+                    val idx = list.indexOf("Tamil 26")
+                    if (idx != -1) list.add(idx + 1, "Tamil 26DT") else list.add("Tamil 26DT")
+                }
+                for (newLayout in listOf("Simple", "SimpleDT", "Tamil 99")) {
+                    if (!list.contains(newLayout)) list.add(newLayout)
+                }
+                saveEnabledOrderedList(list)
+            }
+            prefs.edit().putBoolean(PREF_MIGRATED_BUILTINS_V4, true).apply()
         }
     }
 
@@ -34,8 +43,10 @@ class KeymapRepository(private val context: Context) {
         private const val PREF_ACTIVE_KEYMAP_ID = "active_keymap_id"
         private const val PREF_ENABLED_KEYMAP_IDS = "enabled_keymap_ids"
         private const val PREF_ENABLED_KEYMAP_ORDER_LIST = "enabled_keymap_order_list"
+        private const val PREF_MIGRATED_BUILTINS_V4 = "migrated_builtins_v4"
         private const val PREF_SHOW_THIRD_TEXT = "pref_show_third_text"
         private const val PREF_SHOW_NUMBER_ROW = "pref_show_number_row"
+        private const val PREF_DONT_LEARN_FROM_TYPING = "pref_dont_learn_from_typing"
         private const val PREF_GLOBAL_SUGGESTIONS = "pref_global_suggestions"
         private const val PREF_PREFIX_SUGGESTIONS_KEYMAP = "pref_suggestions_keymap_"
         private const val PREF_CUSTOM_EMOJIS = "pref_custom_emojis_v1"
@@ -79,9 +90,10 @@ class KeymapRepository(private val context: Context) {
     }
 
     fun getActiveKeymapId(): String {
-        val active = prefs.getString(PREF_ACTIVE_KEYMAP_ID, DEFAULT_KEYMAP_ID) ?: DEFAULT_KEYMAP_ID
         val enabled = getEnabledOrderedList()
-        return if (enabled.contains(active)) active else enabled.firstOrNull() ?: DEFAULT_KEYMAP_ID
+        if (enabled.isEmpty()) return ""
+        val active = prefs.getString(PREF_ACTIVE_KEYMAP_ID, DEFAULT_KEYMAP_ID) ?: ""
+        return if (enabled.contains(active)) active else enabled.first()
     }
 
     fun setActiveKeymapId(id: String) {
@@ -95,32 +107,8 @@ class KeymapRepository(private val context: Context) {
 
     fun getEnabledOrderedList(): List<String> {
         val raw = prefs.getString(PREF_ENABLED_KEYMAP_ORDER_LIST, null)
-        if (!raw.isNullOrBlank()) {
-            val list = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != "Tamil26ADN" }.toMutableList()
-            var modified = false
-            if (!list.contains("English")) {
-                list.add(0, "English")
-                modified = true
-            }
-            if (!list.contains("Tamil 26DT")) {
-                val idx = list.indexOf("Tamil 26")
-                if (idx != -1) {
-                    list.add(idx + 1, "Tamil 26DT")
-                } else {
-                    list.add("Tamil 26DT")
-                }
-                modified = true
-            }
-            for (newLayout in listOf("Simple", "SimpleDT", "Tamil 99")) {
-                if (!list.contains(newLayout)) {
-                    list.add(newLayout)
-                    modified = true
-                }
-            }
-            if (modified) {
-                saveEnabledOrderedList(list)
-            }
-            return list
+        if (raw != null) {
+            return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != "Tamil26ADN" }
         }
         val defaults = listOf("English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT", "Tamil 99")
         saveEnabledOrderedList(defaults)
@@ -145,32 +133,40 @@ class KeymapRepository(private val context: Context) {
 
     fun setKeymapEnabled(id: String, enabled: Boolean): Boolean {
         val current = getEnabledOrderedList().toMutableList()
+        val validIds = listAllKeymaps().map { it.id }.toSet()
+        current.retainAll { validIds.contains(it) }
         if (enabled) {
             if (!current.contains(id)) {
-                // The order of Keyboard is strictly the order of how it is enabled!
+                // Priority order strictly matches the sequence in which layouts are enabled
                 current.add(id)
-                saveEnabledOrderedList(current)
+            }
+            saveEnabledOrderedList(current)
+            val active = prefs.getString(PREF_ACTIVE_KEYMAP_ID, "") ?: ""
+            if (active.isEmpty() || !current.contains(active)) {
+                prefs.edit().putString(PREF_ACTIVE_KEYMAP_ID, current.first()).apply()
             }
             return true
         } else {
-            if (current.size <= 1 && current.contains(id)) {
-                return false
-            }
             current.remove(id)
             saveEnabledOrderedList(current)
 
-            if (prefs.getString(PREF_ACTIVE_KEYMAP_ID, DEFAULT_KEYMAP_ID) == id && current.isNotEmpty()) {
-                prefs.edit().putString(PREF_ACTIVE_KEYMAP_ID, current.first()).apply()
+            val active = prefs.getString(PREF_ACTIVE_KEYMAP_ID, "") ?: ""
+            if (active == id || !current.contains(active)) {
+                prefs.edit().putString(PREF_ACTIVE_KEYMAP_ID, current.firstOrNull() ?: "").apply()
             }
             return true
         }
     }
 
+    fun disableAllKeymaps() {
+        saveEnabledOrderedList(emptyList())
+        prefs.edit().putString(PREF_ACTIVE_KEYMAP_ID, "").apply()
+    }
+
     fun getEnabledKeymaps(): List<KeymapInfo> {
         val orderedIds = getEnabledOrderedList()
         val allMap = listAllKeymaps().associateBy { it.id }
-        val result = orderedIds.mapNotNull { allMap[it] }
-        return if (result.isNotEmpty()) result else listAllKeymaps().take(1)
+        return orderedIds.mapNotNull { allMap[it] }
     }
 
     fun enableAllKeymaps() {
@@ -229,22 +225,36 @@ class KeymapRepository(private val context: Context) {
 
     fun importXmlFromUri(uri: Uri, originalFilename: String): Result<KeymapInfo> {
         return try {
-            val safeName = if (originalFilename.endsWith(".xml", ignoreCase = true)) {
-                originalFilename
+            val baseName = File(originalFilename).name.ifBlank { "custom_keymap.xml" }
+            val safeName = if (baseName.endsWith(".xml", ignoreCase = true)) {
+                baseName
             } else {
-                "$originalFilename.xml"
+                "$baseName.xml"
             }
-            val targetFile = File(customDir, safeName)
 
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(targetFile).use { output ->
-                    input.copyTo(output)
+            val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                val maxBytes = 5 * 1024 * 1024 + 1
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total >= maxBytes) {
+                        return Result.failure(IllegalArgumentException("XML file exceeds 5 MB limit"))
+                    }
+                    out.write(buf, 0, read)
                 }
+                out.toByteArray()
             } ?: return Result.failure(Exception("Cannot open file stream"))
 
-            // Validate XML
-            val parsed = targetFile.inputStream().use {
-                OpenXmlParser.parse(it, safeName, isBuiltIn = false)
+            // Strictly validate uploaded XML BEFORE writing anything to customDir
+            val parsed = OpenXmlParser.validateAndParse(rawBytes, safeName, isBuiltIn = false)
+
+            val targetFile = File(customDir, safeName)
+            FileOutputStream(targetFile).use { output ->
+                output.write(rawBytes)
             }
 
             // Automatically enable imported custom keymap and set as active
@@ -258,7 +268,7 @@ class KeymapRepository(private val context: Context) {
     }
 
     fun loadActiveKeymap(): ParsedKeymap {
-        val activeId = getActiveKeymapId()
+        val activeId = getActiveKeymapId().ifEmpty { DEFAULT_KEYMAP_ID }
 
         // Check custom dir first
         val customFile = File(customDir, "$activeId.xml")
@@ -278,13 +288,19 @@ class KeymapRepository(private val context: Context) {
             }
         } catch (_: Exception) {}
 
-        // Fallback to Tamil 26
+        // Fallback to English, then Tamil 26
         return try {
-            context.assets.open("keymaps/Tamil 26.xml").use { stream ->
-                OpenXmlParser.parse(stream, "Tamil 26.xml", isBuiltIn = true)
+            context.assets.open("keymaps/English.xml").use { stream ->
+                OpenXmlParser.parse(stream, "English.xml", isBuiltIn = true)
             }
         } catch (_: Exception) {
-            OpenXmlParser.parse("<Table><Header><Language>Universal</Language></Header><Data></Data></Table>", "fallback.xml")
+            try {
+                context.assets.open("keymaps/Tamil 26.xml").use { stream ->
+                    OpenXmlParser.parse(stream, "Tamil 26.xml", isBuiltIn = true)
+                }
+            } catch (_: Exception) {
+                OpenXmlParser.parse("<Table><Header><Language>Universal</Language></Header><Data></Data></Table>", "fallback.xml")
+            }
         }
     }
 
@@ -308,6 +324,14 @@ class KeymapRepository(private val context: Context) {
 
     fun setNumberRowEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(PREF_SHOW_NUMBER_ROW, enabled).apply()
+    }
+
+    fun isDontLearnFromTyping(): Boolean {
+        return prefs.getBoolean(PREF_DONT_LEARN_FROM_TYPING, true)
+    }
+
+    fun setDontLearnFromTyping(dontLearn: Boolean) {
+        prefs.edit().putBoolean(PREF_DONT_LEARN_FROM_TYPING, dontLearn).apply()
     }
 
     fun isGlobalSuggestionsEnabled(): Boolean {

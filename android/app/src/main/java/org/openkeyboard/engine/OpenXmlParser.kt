@@ -34,7 +34,45 @@ object OpenXmlParser {
         return parseInternal(parser, filename, isBuiltIn)
     }
 
-    private fun parseInternal(parser: XmlPullParser, filename: String, isBuiltIn: Boolean): ParsedKeymap {
+    /**
+     * Strictly validates newly uploaded XML keymap files before saving/activating.
+     * Throws IllegalArgumentException with a user-friendly reason if invalid.
+     */
+    fun validateAndParse(bytes: ByteArray, filename: String = "custom.xml", isBuiltIn: Boolean = false): ParsedKeymap {
+        if (bytes.isEmpty()) {
+            throw IllegalArgumentException("XML file is empty")
+        }
+        val maxBytes = 5 * 1024 * 1024
+        if (bytes.size > maxBytes) {
+            throw IllegalArgumentException("XML file exceeds 5 MB limit")
+        }
+        val xmlContent = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        if (xmlContent.isEmpty() || !xmlContent.startsWith("<")) {
+            throw IllegalArgumentException("File is not valid XML")
+        }
+        val upperPrefix = xmlContent.take(2048).uppercase()
+        if (upperPrefix.contains("<!DOCTYPE") || upperPrefix.contains("<!ENTITY")) {
+            throw IllegalArgumentException("DOCTYPE / ENTITY declarations are not allowed in keymap XML")
+        }
+
+        val factory = XmlPullParserFactory.newInstance()
+        factory.isNamespaceAware = false
+        val parser = factory.newPullParser()
+        parser.setInput(StringReader(xmlContent))
+        return parseInternal(parser, filename, isBuiltIn, strictValidation = true)
+    }
+
+    private fun parseInternal(
+        parser: XmlPullParser,
+        filename: String,
+        isBuiltIn: Boolean,
+        strictValidation: Boolean = false
+    ): ParsedKeymap {
+        var rootTag = ""
+        var hasHeader = false
+        var hasData = false
+        var malformedMapCount = 0
+        var firstMalformedReason: String? = null
         var language = "Universal"
         var encoding = "Unicode"
         var keyboard = "Custom"
@@ -74,6 +112,14 @@ object OpenXmlParser {
             when (eventType) {
                 XmlPullParser.START_TAG -> {
                     currentTag = parser.name
+                    if (rootTag.isEmpty()) {
+                        rootTag = currentTag
+                    }
+                    if (currentTag.equals("Header", ignoreCase = true)) {
+                        hasHeader = true
+                    } else if (currentTag.equals("Data", ignoreCase = true)) {
+                        hasData = true
+                    }
                     if (currentTag.equals("Character", ignoreCase = true)) {
                         hasCharacterTag = true
                     } else if (currentTag.equals("Map", ignoreCase = true) ||
@@ -133,6 +179,9 @@ object OpenXmlParser {
                         val targetHex = if (hasCharacterTag) currentCharacterHex else currentDisplayHex
                         if (currentKeysHex.isNotEmpty() && (hasCharacterTag || targetHex.isNotEmpty())) {
                             try {
+                                if (strictValidation && currentKeysHex.length % 2 != 0) {
+                                    throw IllegalArgumentException("Invalid hex <Keys> value '$currentKeysHex'")
+                                }
                                 val keyStr = hexToKeyString(currentKeysHex)
                                 val charStr = parseDisplayOrChar(targetHex)
                                 val displayStr = if (currentDisplayHex.isNotEmpty()) parseDisplayOrChar(currentDisplayHex) else charStr
@@ -197,8 +246,16 @@ object OpenXmlParser {
                                     longPressBadges[lower] = thirdDisp
                                     longPressBadges[upper] = thirdDisp
                                 }
-                            } catch (_: Exception) {
-                                // Skip malformed map entry
+                            } catch (e: Exception) {
+                                malformedMapCount++
+                                if (firstMalformedReason == null) {
+                                    firstMalformedReason = "Malformed <Map> rule: ${e.message ?: "invalid hex"}"
+                                }
+                            }
+                        } else if (strictValidation) {
+                            malformedMapCount++
+                            if (firstMalformedReason == null) {
+                                firstMalformedReason = "Malformed <${parser.name}> entry missing <Keys> or <Character>/<Display>"
                             }
                         }
                         currentCharacterHex = ""
@@ -215,6 +272,22 @@ object OpenXmlParser {
                 }
             }
             eventType = parser.next()
+        }
+
+        val totalRules = if (layerMappings.isNotEmpty()) layerMappings.values.sumOf { it.size } else mappings.size
+        if (strictValidation) {
+            if (!rootTag.equals("Table", ignoreCase = true) && !rootTag.equals("Keymap", ignoreCase = true)) {
+                throw IllegalArgumentException("Invalid root element <${rootTag.ifEmpty { "none" }}> (expected <Table>)")
+            }
+            if (!hasHeader && !hasData) {
+                throw IllegalArgumentException("Keymap XML must contain <Header> or <Data> section")
+            }
+            if (malformedMapCount > 0) {
+                throw IllegalArgumentException(firstMalformedReason ?: "Found $malformedMapCount malformed <Map> rule(s)")
+            }
+            if (totalRules == 0 && !language.equals("English", ignoreCase = true)) {
+                throw IllegalArgumentException("Keymap XML contains no valid <Map> rules")
+            }
         }
 
         if (singleCharBadges.isEmpty() && mappings.isNotEmpty()) {
@@ -239,7 +312,6 @@ object OpenXmlParser {
             }
         }
 
-        val totalRules = if (layerMappings.isNotEmpty()) layerMappings.values.sumOf { it.size } else mappings.size
         val info = KeymapInfo(
             id = filename.removeSuffix(".xml"),
             filename = filename,

@@ -96,9 +96,22 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
         reloadEngine()
         engine?.reset()
+        currentWordPrefix.clear()
         keyboardView?.currentBufferText = ""
+        if (isSensitiveOrPasswordField(info)) {
+            keyboardView?.currentSuggestions = emptyList()
+        }
 
         updateActionKey(info)
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        currentWordPrefix.clear()
+        super.onFinishInputView(finishingInput)
+    }
+
+    private fun isSensitiveOrPasswordField(info: EditorInfo? = currentInputEditorInfo): Boolean {
+        return info != null && isSensitiveInput(info.inputType, info.imeOptions)
     }
 
     private fun updateActionKey(info: EditorInfo?) {
@@ -172,8 +185,12 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
     }
 
     private fun updateKeyboardLayoutList() {
-        val enabled = repository.getEnabledKeymaps()
-        val currentId = repository.getActiveKeymapId()
+        val enabled = repository.getEnabledKeymaps().ifEmpty {
+            listOf(repository.loadActiveKeymap().info)
+        }
+        val currentId = repository.getActiveKeymapId().ifEmpty {
+            enabled.firstOrNull()?.id ?: ""
+        }
         keyboardView?.enabledKeymaps = enabled.map {
             KeyboardView.DropdownItem(
                 id = it.id,
@@ -204,7 +221,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     private fun commitLearnedPrefix() {
         val word = currentWordPrefix.toString().trim()
-        if (word.length >= 2) {
+        if (!isSensitiveOrPasswordField() && !repository.isDontLearnFromTyping() && word.length >= 2) {
             suggestionManager.learnWord(word, activeLanguage, isExplicitPick = false)
         }
         currentWordPrefix.clear()
@@ -212,7 +229,8 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     private fun updateSuggestions() {
         val kv = keyboardView ?: return
-        if (!kv.isSuggestionsEnabled) {
+        if (isSensitiveOrPasswordField() || !kv.isSuggestionsEnabled) {
+            currentWordPrefix.clear()
             kv.currentSuggestions = emptyList()
             return
         }
@@ -254,7 +272,9 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             ic.endBatchEdit()
         }
 
-        suggestionManager.learnWord(cleanWord, activeLanguage, isExplicitPick = true)
+        if (!isSensitiveOrPasswordField() && !repository.isDontLearnFromTyping()) {
+            suggestionManager.learnWord(cleanWord, activeLanguage, isExplicitPick = true)
+        }
         engine?.reset()
         currentWordPrefix.clear()
         keyboardView?.currentBufferText = ""
@@ -301,7 +321,10 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             eng.reset()
             keyboardView?.currentBufferText = ""
             ic.commitText(text, 1)
-            if (text.all { it.isLetter() || it == '\'' }) {
+            if (isSensitiveOrPasswordField()) {
+                currentWordPrefix.clear()
+                keyboardView?.currentSuggestions = emptyList()
+            } else if (text.all { it.isLetter() || it == '\'' }) {
                 currentWordPrefix.append(text)
                 updateSuggestions()
             } else {
@@ -322,7 +345,11 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         if (matchingSeq != null && matchingSeq.length > 1) {
             ic.commitText(text, 1)
             eng.setBufferAndOutput(matchingSeq, text, pushPrevious = true)
-            currentWordPrefix.append(text)
+            if (!isSensitiveOrPasswordField()) {
+                currentWordPrefix.append(text)
+            } else {
+                currentWordPrefix.clear()
+            }
             keyboardView?.currentBufferText = matchingSeq
             updateSuggestions()
             return
@@ -348,7 +375,9 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
                             type == Character.COMBINING_SPACING_MARK.toInt() ||
                             c.code in 0x0B80..0x0BFF
                     }
-                    if (isWordPiece) {
+                    if (isSensitiveOrPasswordField()) {
+                        currentWordPrefix.clear()
+                    } else if (isWordPiece) {
                         currentWordPrefix.append(res.insertText)
                     } else {
                         commitLearnedPrefix()
@@ -410,6 +439,11 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
 
         keyboardView?.currentBufferText = res.currentBuffer
+        if (isSensitiveOrPasswordField()) {
+            currentWordPrefix.clear()
+            keyboardView?.currentSuggestions = emptyList()
+            return
+        }
         if (res.currentBuffer.isEmpty()) {
             currentWordPrefix.clear()
             currentWordPrefix.append(extractTrailingWord(ic.getTextBeforeCursor(40, 0)))
@@ -523,5 +557,30 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    companion object {
+        private const val IME_FLAG_NO_PERSONALIZED_LEARNING_COMPAT = 0x1000000
+
+        /**
+         * Returns true for any password, PIN, visible-password, web-password, or incognito/no-personalized-learning field
+         * so word capture and personalized suggestions are strictly blocked even when learning is permitted.
+         */
+        internal fun isSensitiveInput(inputType: Int, imeOptions: Int): Boolean {
+            if ((imeOptions and IME_FLAG_NO_PERSONALIZED_LEARNING_COMPAT) != 0) {
+                return true
+            }
+            val inputClass = inputType and InputType.TYPE_MASK_CLASS
+            val variation = inputType and InputType.TYPE_MASK_VARIATION
+            if (inputClass == InputType.TYPE_CLASS_TEXT) {
+                return variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            }
+            if (inputClass == InputType.TYPE_CLASS_NUMBER) {
+                return variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            }
+            return false
+        }
     }
 }

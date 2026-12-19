@@ -721,16 +721,36 @@ async function typeKeySequence(page, keys) {
   if (holdGOut !== 'ஜ்') throw new Error(`Expected long-press 'y' + hold 'g' -> 'ஜ்', got '${holdGOut}'`);
   console.log('✓ Verified holding g after consonant & Sanskrit places dot cleanly!');
 
-  // 12b. Tamil word suggestion + user behavior learning + Backspace
-  await page.click('#btnClear');
-  await typeKeySequence(page, ['e', 'l', 't', 't', 'y']); // ச + ெ + ன + ன + ை -> சென்னை (wait in DT: e=ச, el=செ, t=ன, tg=ன், t=ன, ty=னை)
+  // 12b. Typing Learning Opt-In ("Don't learn from my typing" default ON -> Learn only if permitted)
+  const defaultDontLearn = await page.isChecked('#chkDontLearnTyping');
+  if (!defaultDontLearn) {
+    throw new Error('Expected #chkDontLearnTyping to be checked by default (learn only if permitted)!');
+  }
   await page.click('#btnClear');
   await typeKeySequence(page, ['e', 'l', 't', 'g', 't', 'y']);
   const customTamilWord = await page.inputValue('#editor');
   if (customTamilWord !== 'சென்னை') throw new Error(`Expected 'சென்னை', got '${customTamilWord}'`);
   await page.locator('.gboard-key.space').click();
   await page.waitForTimeout(80);
-  // Now type prefix 'சென்' -> 'சென்னை' should appear in suggestion strip!
+  // While "Don't learn from my typing" is checked, typing 'சென்' must NOT suggest learned 'சென்னை'
+  await typeKeySequence(page, ['e', 'l', 't', 'g']);
+  await page.waitForTimeout(80);
+  const blockedSugTexts = [
+    await page.textContent('#sug1'),
+    await page.textContent('#sug2'),
+    await page.textContent('#sug3')
+  ];
+  if (blockedSugTexts.includes('சென்னை')) {
+    throw new Error(`Expected 'சென்னை' NOT to be learned while Don't learn from my typing is checked, got ${JSON.stringify(blockedSugTexts)}`);
+  }
+
+  // Uncheck "Don't learn from my typing" (permit learning) -> now typing should learn cleanly!
+  await page.uncheck('#chkDontLearnTyping');
+  await page.waitForTimeout(60);
+  await page.click('#btnClear');
+  await typeKeySequence(page, ['e', 'l', 't', 'g', 't', 'y']);
+  await page.locator('.gboard-key.space').click();
+  await page.waitForTimeout(80);
   await typeKeySequence(page, ['e', 'l', 't', 'g']);
   await page.waitForTimeout(80);
   const sugTexts = [
@@ -738,8 +758,11 @@ async function typeKeySequence(page, keys) {
     await page.textContent('#sug2'),
     await page.textContent('#sug3')
   ];
-  console.log('Tamil learned suggestions for சென் ->', sugTexts);
+  console.log('Tamil learned suggestions (after permitting learning) for சென் ->', sugTexts);
   if (!sugTexts.includes('சென்னை')) throw new Error(`Expected learned Tamil word 'சென்னை' in suggestions, got ${JSON.stringify(sugTexts)}`);
+  await page.check('#chkDontLearnTyping');
+  await page.click('#btnClearLearned');
+  await page.waitForTimeout(60);
 
   // 12c. All 156 Emojis (incl. 😉 wink), Emoji Pagination (▶/◀), Keep/Remove Picker & Surrogate Backspace
   await page.locator('.gboard-key:has-text("😊")').click();
@@ -945,6 +968,71 @@ async function typeKeySequence(page, keys) {
     throw new Error("Expected Q 3rd hint to revert to '1' when Top Number Row is OFF!");
   }
   console.log('✓ Verified Extra Symbols Page 2, Top Number Row (1–0), and Redesigned Long-Press Symbols!');
+
+  // 14. Verifying XML Upload Validation rejects malformed/non-keymap XML without breaking active layout
+  console.log('\n14. Verifying: XML Upload Validation');
+  await page.selectOption('#keymapSelect', 'Tamil 26.xml');
+  await page.waitForTimeout(200);
+  await page.setInputFiles('#fileInput', {
+    name: 'broken.xml',
+    mimeType: 'text/xml',
+    buffer: Buffer.from('<html xmlns="http://www.w3.org/1999/xhtml"><body>broken</body></html>')
+  });
+  await page.waitForTimeout(100);
+  const badUploadMsg = await page.textContent('#uploadText');
+  if (!badUploadMsg.includes('❌ Invalid XML')) {
+    throw new Error(`Expected invalid XML upload error banner, got '${badUploadMsg}'`);
+  }
+  const activeSpaceAfterBad = await page.locator('.gboard-key.space').textContent();
+  if (activeSpaceAfterBad !== 'Tamil26') {
+    throw new Error(`Invalid XML broke active keyboard! Expected 'Tamil26', got '${activeSpaceAfterBad}'`);
+  }
+
+  const validCustomXml = `<Table>
+    <Header><Language>Tamil</Language><Keyboard>CustomTest</Keyboard><Author>Test</Author></Header>
+    <Data><Map><Keys>61</Keys><Character>0B85</Character></Map></Data>
+  </Table>`;
+  await page.setInputFiles('#fileInput', {
+    name: 'custom_test.xml',
+    mimeType: 'text/xml',
+    buffer: Buffer.from(validCustomXml)
+  });
+  await page.waitForTimeout(100);
+  const okUploadMsg = await page.textContent('#uploadText');
+  if (!okUploadMsg.includes('✅ custom_test.xml')) {
+    throw new Error(`Expected valid XML upload success banner, got '${okUploadMsg}'`);
+  }
+  const activeSpaceAfterGood = await page.locator('.gboard-key.space').textContent();
+  if (activeSpaceAfterGood !== 'CustomTest') {
+    throw new Error(`Expected uploaded valid XML 'CustomTest' active, got '${activeSpaceAfterGood}'`);
+  }
+  console.log('✓ Verified XML upload validation rejects invalid XML cleanly & activates valid XML!');
+
+  // 15. Verify Buy Coffee or Toffee section (UPI ID text + Copy button + Info toggle, no upi://pay link)
+  const upiText = (await page.textContent('#txtUpiId')).trim();
+  if (upiText !== 'siva585@federal') {
+    throw new Error(`Expected visible UPI ID 'siva585@federal', got '${upiText}'`);
+  }
+  const hasUpiScheme = await page.locator('a[href^="upi://"]').count();
+  if (hasUpiScheme !== 0) {
+    throw new Error('Expected no upi://pay anchor link after switching to Copy UPI ID!');
+  }
+  await page.click('#btnCopyUpi');
+  await page.waitForTimeout(60);
+  await page.click('#btnViewQr');
+  await page.waitForTimeout(60);
+  const qrSrc = await page.getAttribute('#supportQrBox img', 'src');
+  const qrDownload = await page.getAttribute('#btnDownloadQr', 'download');
+  if (qrSrc !== 'upi_qr_siva.png' || !qrDownload) {
+    throw new Error(`QR box mismatch: src='${qrSrc}', download='${qrDownload}'`);
+  }
+  await page.click('#btnSupportInfo');
+  await page.waitForTimeout(60);
+  const supportInfoText = await page.textContent('#supportInfoBox');
+  if (!supportInfoText.includes('We are not collecting any data') || !supportInfoText.includes('not selling any ads')) {
+    throw new Error(`Support info box text mismatch: '${supportInfoText}'`);
+  }
+  console.log('✓ Verified Buy Coffee or Toffee ❤️ visible UPI ID, Copy button, QR view/download & info disclosure!');
 
   await browser.close();
   console.log('\n--- ALL SIMULATOR TESTS PASSED 100%! ---');

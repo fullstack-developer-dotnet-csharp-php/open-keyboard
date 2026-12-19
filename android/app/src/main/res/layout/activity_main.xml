@@ -186,30 +186,6 @@
                         android:textColorHint="@color/text_secondary"
                         android:textSize="16sp" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="🔍 Search Field Test (Google Keyboard Search Feature):"
-                        android:textColor="@color/key_accent"
-                        android:textSize="12sp"
-                        android:layout_marginTop="14dp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/editTestSearchField"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:gravity="center_vertical"
-                        android:layout_marginTop="6dp"
-                        android:paddingHorizontal="12dp"
-                        android:background="@drawable/edittext_bg"
-                        android:hint="Type search query (Enter becomes 🔍 Search key)..."
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_secondary"
-                        android:textSize="14sp"
-                        android:inputType="text"
-                        android:imeOptions="actionSearch" />
-
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
@@ -276,19 +252,29 @@
                             app:cornerRadius="8dp" />
                     </LinearLayout>
 
+                    <CheckBox
+                        android:id="@+id/chkDontLearnTyping"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:checked="true"
+                        android:text="Don't learn from my typing (learn only if permitted)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:layout_marginTop="10dp">
+                        android:layout_marginTop="4dp">
 
                         <TextView
                             android:id="@+id/txtLearnedWordsStatus"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Learned words (auto-updates as you type): 0 Tamil, 0 English"
+                            android:text="Typing learning is OFF (learns only if permitted) • 0 Tamil, 0 English"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -344,6 +330,16 @@
                             android:layout_marginTop="2dp" />
 
                     </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDisableAll"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="Disable All"
+                        android:textSize="11sp"
+                        app:cornerRadius="8dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnUploadXml"
@@ -441,6 +437,38 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingTop="14dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnShareApp"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:text="Share App"
+                            android:textSize="12sp"
+                            app:icon="@android:drawable/ic_menu_share"
+                            app:cornerRadius="8dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnReviewApp"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="6dp"
+                            android:text="Rate &amp; Review"
+                            android:textSize="12sp"
+                            app:icon="@android:drawable/btn_star_big_on"
+                            app:cornerRadius="8dp" />
+
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/txtDeveloperCredit"
                         android:layout_width="match_parent"
@@ -461,6 +489,105 @@
                         android:text="Privacy Policy"
                         android:textColor="@color/key_accent"
                         android:textSize="13sp" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Compact Support / Buy Coffee or Toffee Bar -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginBottom="12dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="10dp"
+                app:strokeColor="@color/surface_variant"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="☕ Buy Coffee or Toffee for me ❤️"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSupportInfo"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="0dp"
+                            android:minHeight="28dp"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="0dp"
+                            android:contentDescription="Support info"
+                            android:text="ℹ️"
+                            android:textSize="13sp" />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="2dp">
+
+                        <TextView
+                            android:id="@+id/txtUpiId"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="siva585@federal"
+                            android:textColor="@color/key_accent"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:textIsSelectable="true" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnViewQr"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="0dp"
+                            android:minHeight="30dp"
+                            android:layout_marginEnd="6dp"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="2dp"
+                            android:text="QR"
+                            android:textSize="11sp"
+                            app:cornerRadius="6dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCopyUpi"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="0dp"
+                            android:minHeight="30dp"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="2dp"
+                            android:text="Copy"
+                            android:textSize="11sp"
+                            app:cornerRadius="6dp" />
+
+                    </LinearLayout>
 
                 </LinearLayout>
 

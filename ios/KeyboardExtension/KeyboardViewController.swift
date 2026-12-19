@@ -61,7 +61,26 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        if isSensitiveOrPasswordField {
+            currentWordPrefix = ""
+            viewState.suggestions = []
+        }
         updateActionKeyType()
+    }
+
+    private var isSensitiveOrPasswordField: Bool {
+        if textDocumentProxy.isSecureTextEntry == true {
+            return true
+        }
+        if #available(iOS 12.0, *), let contentType = textDocumentProxy.textContentType {
+            if contentType == .password ||
+               contentType == .newPassword ||
+               contentType == .oneTimeCode ||
+               contentType == .creditCardNumber {
+                return true
+            }
+        }
+        return false
     }
 
     private var currentLayer: String {
@@ -137,14 +156,15 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
 
     private func commitLearnedPrefix() {
         let word = currentWordPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        if word.count >= 2 {
+        if !isSensitiveOrPasswordField && !KeymapStore.shared.isDontLearnFromTyping() && word.count >= 2 {
             SuggestionManager.shared.learnWord(word, language: activeLanguage, isExplicitPick: false)
         }
         currentWordPrefix = ""
     }
 
     private func updateSuggestions() {
-        if !viewState.isSuggestionsEnabled {
+        if isSensitiveOrPasswordField || !viewState.isSuggestionsEnabled {
+            currentWordPrefix = ""
             viewState.suggestions = []
             return
         }
@@ -163,8 +183,10 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
     }
 
     private func refreshKeymapList() {
-        let activeId = KeymapStore.shared.activeKeymapId
-        viewState.keymaps = KeymapStore.shared.availableKeymaps.map {
+        let enabled = KeymapStore.shared.getEnabledKeymaps()
+        let list = enabled.isEmpty ? [KeymapStore.shared.loadActiveKeymap().info] : enabled
+        let activeId = KeymapStore.shared.activeKeymapId.isEmpty ? (list.first?.id ?? "") : KeymapStore.shared.activeKeymapId
+        viewState.keymaps = list.map {
             IOSDropdownItem(id: $0.id, displayName: $0.keyboard, language: $0.language, isActive: $0.id == activeId)
         }
     }
@@ -245,7 +267,10 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
             viewState.currentBufferText = ""
             let out = (viewState.shiftMode == .capsEnglish) ? text.uppercased() : text.lowercased()
             textDocumentProxy.insertText(out)
-            if out.allSatisfy({ $0.isLetter || $0 == "'" }) {
+            if isSensitiveOrPasswordField {
+                currentWordPrefix = ""
+                viewState.suggestions = []
+            } else if out.allSatisfy({ $0.isLetter || $0 == "'" }) {
                 currentWordPrefix += out
                 updateSuggestions()
             } else {
@@ -269,7 +294,9 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
             }
             if !res.insertText.isEmpty {
                 textDocumentProxy.insertText(res.insertText)
-                if isWordPiece(res.insertText) {
+                if isSensitiveOrPasswordField {
+                    currentWordPrefix = ""
+                } else if isWordPiece(res.insertText) {
                     currentWordPrefix += res.insertText
                 } else {
                     commitLearnedPrefix()
@@ -288,7 +315,7 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         if isMultiOrNonAscii, let matchingSeq = eng.findKeySequenceForOutput(text, layer: layer), matchingSeq.count > 1 {
             textDocumentProxy.insertText(text)
             eng.setBufferAndOutput(matchingSeq, output: text, pushPrevious: true)
-            currentWordPrefix += text
+            currentWordPrefix = isSensitiveOrPasswordField ? "" : (currentWordPrefix + text)
             viewState.currentBufferText = matchingSeq
             updateSuggestions()
             return
@@ -297,7 +324,10 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         eng.reset()
         viewState.currentBufferText = ""
         textDocumentProxy.insertText(text)
-        if isWordPiece(text) {
+        if isSensitiveOrPasswordField {
+            currentWordPrefix = ""
+            viewState.suggestions = []
+        } else if isWordPiece(text) {
             currentWordPrefix += text
             updateSuggestions()
         } else {
@@ -316,7 +346,9 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         }
         textDocumentProxy.insertText(cleanWord + " ")
 
-        SuggestionManager.shared.learnWord(cleanWord, language: activeLanguage, isExplicitPick: true)
+        if !isSensitiveOrPasswordField && !KeymapStore.shared.isDontLearnFromTyping() {
+            SuggestionManager.shared.learnWord(cleanWord, language: activeLanguage, isExplicitPick: true)
+        }
         engine?.reset()
         currentWordPrefix = ""
         viewState.currentBufferText = ""
@@ -337,6 +369,11 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
             }
         }
         viewState.currentBufferText = res.currentBuffer
+        if isSensitiveOrPasswordField {
+            currentWordPrefix = ""
+            viewState.suggestions = []
+            return
+        }
         if res.currentBuffer.isEmpty {
             currentWordPrefix = extractTrailingWord(from: textDocumentProxy.documentContextBeforeInput ?? "")
         } else {

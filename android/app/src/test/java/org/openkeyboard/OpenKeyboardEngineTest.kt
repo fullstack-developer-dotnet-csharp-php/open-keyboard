@@ -1,9 +1,11 @@
 package org.openkeyboard
 
+import android.text.InputType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.openkeyboard.engine.OpenKeyboardEngine
 import org.openkeyboard.engine.OpenXmlParser
+import org.openkeyboard.service.OpenKeyboardService
 
 class OpenKeyboardEngineTest {
 
@@ -712,5 +714,45 @@ class OpenKeyboardEngineTest {
         val (out99, buf99) = simulateTyping(engine99, "nh<n")
         assertEquals("ல்ல", out99)
         assertEquals("nn", buf99)
+    }
+
+    @Test
+    fun testCustomXmlValidationAcceptsValidAndRejectsInvalid() {
+        // 1. All bundled keymaps pass validateAndParse cleanly
+        for (name in listOf("English.xml", "Tamil 26.xml", "Tamil 26DT.xml", "Simple.xml", "SimpleDT.xml", "Tamil 99.xml")) {
+            val bytes = openKeymapStream(name).use { it.readBytes() }
+            val parsed = OpenXmlParser.validateAndParse(bytes, name, isBuiltIn = false)
+            assertEquals(name, parsed.info.filename)
+        }
+
+        // 2. Rejects empty, non-XML, wrong root tag, empty rules, malformed hex, and DOCTYPE
+        val invalidCases = listOf(
+            ByteArray(0),
+            "not xml at all".toByteArray(),
+            "<html><body>hi</body></html>".toByteArray(),
+            "<Table><Header><Language>Tamil</Language></Header><Data></Data></Table>".toByteArray(),
+            "<Table><Header><Language>Tamil</Language></Header><Data><Map><Keys>6Z</Keys><Character>0B85</Character></Map></Data></Table>".toByteArray(),
+            "<!DOCTYPE foo><Table><Header><Language>English</Language></Header></Table>".toByteArray()
+        )
+        for (bad in invalidCases) {
+            var thrown = false
+            try {
+                OpenXmlParser.validateAndParse(bad, "bad.xml", isBuiltIn = false)
+            } catch (_: IllegalArgumentException) {
+                thrown = true
+            }
+            assertEquals("Expected invalid XML to be rejected", true, thrown)
+        }
+    }
+
+    @Test
+    fun testSensitiveAndPasswordFieldsBlockedFromLearning() {
+        assertEquals(true, OpenKeyboardService.isSensitiveInput(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 0))
+        assertEquals(true, OpenKeyboardService.isSensitiveInput(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, 0))
+        assertEquals(true, OpenKeyboardService.isSensitiveInput(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, 0))
+        assertEquals(true, OpenKeyboardService.isSensitiveInput(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD, 0))
+        assertEquals(true, OpenKeyboardService.isSensitiveInput(InputType.TYPE_CLASS_TEXT, 0x1000000)) // IME_FLAG_NO_PERSONALIZED_LEARNING
+        assertEquals(false, OpenKeyboardService.isSensitiveInput(InputType.TYPE_CLASS_TEXT, 0))
+        assertEquals(false, OpenKeyboardService.isSensitiveInput(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, 0))
     }
 }

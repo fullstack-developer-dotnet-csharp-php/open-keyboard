@@ -6,8 +6,11 @@ public class KeymapStore: ObservableObject {
 
     public static let appGroupId = "group.org.openkeyboard"
     private static let activeKeymapPref = "active_keymap_id"
+    private static let enabledOrderPref = "enabled_keymap_order_list"
+    private static let migratedBuiltinsV4Pref = "migrated_builtins_v4"
     private static let showThirdTextPref = "show_third_text"
     private static let showNumberRowPref = "pref_show_number_row"
+    private static let dontLearnTypingPref = "pref_dont_learn_from_typing"
     private static let suggestionsPrefPrefix = "suggestions_enabled_"
     private static let customEmojisPref = "pref_custom_emojis_v2"
     private static let defaultKeymapId = "English"
@@ -42,6 +45,7 @@ public class KeymapStore: ObservableObject {
     public static let supportedBuiltInOrder = ["English", "Tamil 26", "Tamil 26DT", "Simple", "SimpleDT", "Tamil 99"]
 
     @Published public var availableKeymaps: [KeymapInfo] = []
+    @Published public var enabledKeymapOrder: [String] = []
     @Published public var activeKeymapId: String = defaultKeymapId
 
     private var sharedDefaults: UserDefaults? {
@@ -53,11 +57,32 @@ public class KeymapStore: ObservableObject {
     }
 
     private init() {
+        if sharedDefaults?.bool(forKey: KeymapStore.migratedBuiltinsV4Pref) != true {
+            let existingRaw = sharedDefaults?.string(forKey: KeymapStore.enabledOrderPref)
+            if let existingRaw = existingRaw, !existingRaw.isEmpty {
+                var list = existingRaw.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                for defId in KeymapStore.supportedBuiltInOrder where !list.contains(defId) {
+                    list.append(defId)
+                }
+                sharedDefaults?.set(list.joined(separator: ","), forKey: KeymapStore.enabledOrderPref)
+            } else {
+                sharedDefaults?.set(KeymapStore.supportedBuiltInOrder.joined(separator: ","), forKey: KeymapStore.enabledOrderPref)
+            }
+            sharedDefaults?.set(true, forKey: KeymapStore.migratedBuiltinsV4Pref)
+            sharedDefaults?.synchronize()
+        }
+
+        if let rawOrder = sharedDefaults?.string(forKey: KeymapStore.enabledOrderPref) {
+            self.enabledKeymapOrder = rawOrder.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        } else {
+            self.enabledKeymapOrder = KeymapStore.supportedBuiltInOrder
+        }
+
         let saved = sharedDefaults?.string(forKey: KeymapStore.activeKeymapPref)
-        if let saved = saved, !saved.isEmpty {
+        if let saved = saved, enabledKeymapOrder.contains(saved) {
             self.activeKeymapId = saved
         } else {
-            self.activeKeymapId = KeymapStore.defaultKeymapId
+            self.activeKeymapId = enabledKeymapOrder.first ?? ""
         }
         setupDirectories()
         refreshList()
@@ -129,10 +154,18 @@ public class KeymapStore: ObservableObject {
             return a.displayName < b.displayName
         }
 
-        let resolvedActive = seenIds.contains(activeKeymapId) ? activeKeymapId : (result.first?.id ?? KeymapStore.defaultKeymapId)
+        let validEnabled = currentEnabledOrder().filter { seenIds.contains($0) }
+        let resolvedActive: String = {
+            if validEnabled.isEmpty { return "" }
+            if seenIds.contains(activeKeymapId) && validEnabled.contains(activeKeymapId) {
+                return activeKeymapId
+            }
+            return validEnabled.first ?? ""
+        }()
 
         let assignBlock = {
             self.availableKeymaps = result
+            self.enabledKeymapOrder = validEnabled
             self.activeKeymapId = resolvedActive
         }
         if Thread.isMainThread {
@@ -142,7 +175,85 @@ public class KeymapStore: ObservableObject {
         }
     }
 
+    private func currentEnabledOrder() -> [String] {
+        if let raw = sharedDefaults?.string(forKey: KeymapStore.enabledOrderPref) {
+            return raw.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        return KeymapStore.supportedBuiltInOrder
+    }
+
+    private func saveEnabledOrder(_ order: [String]) {
+        enabledKeymapOrder = order
+        sharedDefaults?.set(order.joined(separator: ","), forKey: KeymapStore.enabledOrderPref)
+        sharedDefaults?.synchronize()
+    }
+
+    public func isKeymapEnabled(_ id: String) -> Bool {
+        return enabledKeymapOrder.contains(id)
+    }
+
+    public func priorityIndex(for id: String) -> Int? {
+        return enabledKeymapOrder.firstIndex(of: id)
+    }
+
+    public func setKeymapEnabled(_ id: String, enabled: Bool) {
+        var order = enabledKeymapOrder
+        if enabled {
+            if !order.contains(id) {
+                order.append(id)
+            }
+            saveEnabledOrder(order)
+            if activeKeymapId.isEmpty || !order.contains(activeKeymapId) {
+                selectKeymap(id: order.first ?? id)
+            }
+        } else {
+            order.removeAll { $0 == id }
+            saveEnabledOrder(order)
+            if activeKeymapId == id || !order.contains(activeKeymapId) {
+                let nextActive = order.first ?? ""
+                activeKeymapId = nextActive
+                sharedDefaults?.set(nextActive, forKey: KeymapStore.activeKeymapPref)
+                sharedDefaults?.synchronize()
+            }
+        }
+    }
+
+    public func disableAllKeymaps() {
+        saveEnabledOrder([])
+        activeKeymapId = ""
+        sharedDefaults?.set("", forKey: KeymapStore.activeKeymapPref)
+        sharedDefaults?.synchronize()
+    }
+
+    public func getEnabledKeymaps() -> [KeymapInfo] {
+        let order = currentEnabledOrder()
+        return order.compactMap { id in availableKeymaps.first(where: { $0.id == id }) }
+    }
+
+    public func sortedAvailableKeymapsForSettings() -> [KeymapInfo] {
+        let order = enabledKeymapOrder
+        return availableKeymaps.sorted { a, b in
+            let idxA = order.firstIndex(of: a.id)
+            let idxB = order.firstIndex(of: b.id)
+            switch (idxA, idxB) {
+            case let (.some(ia), .some(ib)): return ia < ib
+            case (.some, .none): return true
+            case (.none, .some): return false
+            default:
+                let bA = KeymapStore.supportedBuiltInOrder.firstIndex(of: a.id) ?? KeymapStore.supportedBuiltInOrder.count
+                let bB = KeymapStore.supportedBuiltInOrder.firstIndex(of: b.id) ?? KeymapStore.supportedBuiltInOrder.count
+                if bA != bB { return bA < bB }
+                return a.displayName < b.displayName
+            }
+        }
+    }
+
     public func selectKeymap(id: String) {
+        var order = enabledKeymapOrder
+        if !order.contains(id) {
+            order.append(id)
+            saveEnabledOrder(order)
+        }
         activeKeymapId = id
         sharedDefaults?.set(id, forKey: KeymapStore.activeKeymapPref)
         sharedDefaults?.synchronize()
@@ -166,6 +277,17 @@ public class KeymapStore: ObservableObject {
 
     public func setNumberRowEnabled(_ enabled: Bool) {
         sharedDefaults?.set(enabled, forKey: KeymapStore.showNumberRowPref)
+        sharedDefaults?.synchronize()
+    }
+
+    public func isDontLearnFromTyping() -> Bool {
+        guard let defaults = sharedDefaults else { return true }
+        if defaults.object(forKey: KeymapStore.dontLearnTypingPref) == nil { return true }
+        return defaults.bool(forKey: KeymapStore.dontLearnTypingPref)
+    }
+
+    public func setDontLearnFromTyping(_ dontLearn: Bool) {
+        sharedDefaults?.set(dontLearn, forKey: KeymapStore.dontLearnTypingPref)
         sharedDefaults?.synchronize()
     }
 
@@ -250,16 +372,16 @@ public class KeymapStore: ObservableObject {
         }
 
         let data = try Data(contentsOf: sourceUrl)
-        let filename = sourceUrl.lastPathComponent
+        let rawName = (sourceUrl.lastPathComponent as NSString).lastPathComponent
+        let baseName = rawName.isEmpty ? "custom_keymap.xml" : rawName
+        let safeName = baseName.lowercased().hasSuffix(".xml") ? baseName : "\(baseName).xml"
 
-        guard let parsed = OpenXmlParser.parse(data: data, filename: filename, isBuiltIn: false) else {
-            throw NSError(domain: "OpenKeyboard", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid XML keymap file"])
-        }
+        let parsed = try OpenXmlParser.validateAndParse(data: data, filename: safeName, isBuiltIn: false)
 
         if let container = sharedContainerUrl {
             let customDir = container.appendingPathComponent("custom_keymaps", isDirectory: true)
             try? FileManager.default.createDirectory(at: customDir, withIntermediateDirectories: true)
-            let destUrl = customDir.appendingPathComponent(filename)
+            let destUrl = customDir.appendingPathComponent(safeName)
             try? FileManager.default.removeItem(at: destUrl)
             try data.write(to: destUrl)
         }
@@ -270,7 +392,9 @@ public class KeymapStore: ObservableObject {
     }
 
     public func loadActiveKeymap() -> ParsedKeymap {
-        let activeId = sharedDefaults?.string(forKey: KeymapStore.activeKeymapPref) ?? activeKeymapId
+        let saved = sharedDefaults?.string(forKey: KeymapStore.activeKeymapPref) ?? activeKeymapId
+        let order = currentEnabledOrder()
+        let activeId = (!saved.isEmpty && order.contains(saved)) ? saved : (order.first ?? KeymapStore.defaultKeymapId)
         return loadKeymap(byId: activeId)
     }
 

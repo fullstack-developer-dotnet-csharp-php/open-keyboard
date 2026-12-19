@@ -12,7 +12,6 @@ import android.text.style.URLSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -87,6 +86,17 @@ class MainActivity : AppCompatActivity() {
     private fun setupPersonalizationAndFooter() {
         refreshPersonalizationStatus()
 
+        binding.chkDontLearnTyping.setOnCheckedChangeListener { _, isChecked ->
+            repository.setDontLearnFromTyping(isChecked)
+            refreshPersonalizationStatus()
+            val msg = if (isChecked) {
+                "Typing learning turned OFF"
+            } else {
+                "On-device word learning permitted"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+
         binding.btnCustomizeEmojis.setOnClickListener {
             showEmojiCustomizerDialog()
         }
@@ -120,6 +130,136 @@ class MainActivity : AppCompatActivity() {
         binding.txtPrivacyPolicy.setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://fullstack-developer-dotnet-csharp-php.github.io/open-keyboard/")))
         }
+
+        val playStoreUrl = "https://play.google.com/store/apps/details?id=org.openkeyboard&pcampaignid=web_share"
+        binding.btnShareApp.setOnClickListener {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.app_name))
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "Try Open Tamil Keyboard — free, offline Tamil & English keyboard: $playStoreUrl"
+                )
+            }
+            startActivity(Intent.createChooser(shareIntent, "Share ${getString(R.string.app_name)}"))
+        }
+
+        binding.btnReviewApp.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=org.openkeyboard")))
+            } catch (_: Exception) {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(playStoreUrl)))
+            }
+        }
+
+        binding.btnSupportInfo.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("☕ Buy Coffee or Toffee ❤️")
+                .setMessage("We are not collecting any data and we are not selling any ads. We keep this free app updated only through your voluntary support — all features remain 100% free for everyone.")
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        val upiId = "siva585@federal"
+        fun copyUpiId() {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("UPI ID", upiId))
+            Toast.makeText(this, "UPI ID copied: $upiId — paste in GPay/PhonePe to tip ❤️", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.txtUpiId.setOnClickListener { copyUpiId() }
+        binding.btnCopyUpi.setOnClickListener { copyUpiId() }
+        binding.btnViewQr.setOnClickListener { showUpiQrDialog(upiId, ::copyUpiId) }
+    }
+
+    private fun showUpiQrDialog(upiId: String, onCopy: () -> Unit) {
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val qrSize = (220 * density).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(pad, (12 * density).toInt(), pad, 0)
+        }
+
+        val qrImage = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.upi_qr_siva)
+            setBackgroundColor(android.graphics.Color.WHITE)
+            val qrPad = (12 * density).toInt()
+            setPadding(qrPad, qrPad, qrPad, qrPad)
+            contentDescription = "UPI QR code for $upiId"
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+        container.addView(qrImage, LinearLayout.LayoutParams(qrSize, qrSize))
+
+        val idLabel = TextView(this).apply {
+            text = upiId
+            textSize = 15f
+            setTextColor(getColor(R.color.key_accent))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER
+            setTextIsSelectable(true)
+            setPadding(0, (12 * density).toInt(), 0, (4 * density).toInt())
+        }
+        container.addView(idLabel)
+
+        val hintLabel = TextView(this).apply {
+            text = "Scan with any UPI app or download to upload from Gallery (up to ₹2,000)."
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            gravity = android.view.Gravity.CENTER
+        }
+        container.addView(hintLabel)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("☕ Buy Coffee or Toffee ❤️")
+            .setView(container)
+            .setPositiveButton("Download QR") { _, _ -> saveUpiQrToGallery() }
+            .setNeutralButton("Copy UPI ID") { _, _ -> onCopy() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun saveUpiQrToGallery() {
+        val fileName = "open-tamil-keyboard-upi-qr.png"
+        val bitmap = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.upi_qr_siva)
+        if (bitmap == null) {
+            Toast.makeText(this, "Could not load QR image", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(
+                        android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                        "${android.os.Environment.DIRECTORY_PICTURES}/Open Tamil Keyboard"
+                    )
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("MediaStore insert failed")
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                } ?: throw IllegalStateException("Cannot open output stream")
+                values.clear()
+                values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                Toast.makeText(this, "QR saved to Pictures/Open Tamil Keyboard/$fileName", Toast.LENGTH_LONG).show()
+            } else {
+                val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: filesDir
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = java.io.File(dir, fileName)
+                java.io.FileOutputStream(outFile).use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+                Toast.makeText(this, "QR saved to ${outFile.absolutePath}", Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Failed to save QR: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshPersonalizationStatus() {
@@ -127,8 +267,17 @@ class MainActivity : AppCompatActivity() {
         val pages = ((emojis.size + 25) / 26).coerceAtLeast(1)
         val previewSlice = emojis.take(18).joinToString(" ") + if (emojis.size > 18) " … (+${emojis.size - 18} more)" else ""
         binding.txtEmojiPreview.text = "${emojis.size} emojis ($pages pages): $previewSlice"
+
+        val dontLearn = repository.isDontLearnFromTyping()
+        if (binding.chkDontLearnTyping.isChecked != dontLearn) {
+            binding.chkDontLearnTyping.isChecked = dontLearn
+        }
         val (tamilLearned, engLearned) = suggestionManager.getLearnedCounts()
-        binding.txtLearnedWordsStatus.text = "Auto-learning words: $tamilLearned Tamil, $engLearned English"
+        binding.txtLearnedWordsStatus.text = if (dontLearn) {
+            "Typing learning is OFF (learns only if permitted) • Saved: $tamilLearned Tamil, $engLearned English"
+        } else {
+            "Learning permitted (on-device only): $tamilLearned Tamil, $engLearned English"
+        }
     }
 
     private fun showEmojiCustomizerDialog() {
@@ -268,15 +417,15 @@ class MainActivity : AppCompatActivity() {
             imm.showInputMethodPicker()
         }
 
-        binding.btnUploadXml.setOnClickListener {
-            xmlPickerLauncher.launch("*/*")
+        binding.btnDisableAll.setOnClickListener {
+            repository.disableAllKeymaps()
+            binding.chipFilterAll.isChecked = true
+            refreshKeymapList()
+            Toast.makeText(this, "All layouts disabled. Enable layouts one by one in priority order.", Toast.LENGTH_SHORT).show()
         }
 
-        binding.editTestSearchField.setOnEditorActionListener { v, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                Toast.makeText(this, "🔍 Search executed: ${v.text}", Toast.LENGTH_SHORT).show()
-                true
-            } else false
+        binding.btnUploadXml.setOnClickListener {
+            xmlPickerLauncher.launch("*/*")
         }
     }
 
@@ -298,22 +447,29 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Active Keyboard: ${info.displayName}", Toast.LENGTH_SHORT).show()
             },
             onToggleEnabled = { info, enabled ->
-                val success = repository.setKeymapEnabled(info.id, enabled)
-                if (!success) {
-                    Toast.makeText(this, "At least one layout must remain enabled on the keyboard", Toast.LENGTH_SHORT).show()
+                repository.setKeymapEnabled(info.id, enabled)
+                if (!enabled && binding.chipFilterEnabled.isChecked && repository.getEnabledOrderedList().isEmpty()) {
+                    binding.chipFilterAll.isChecked = true
                 }
-                refreshKeymapList()
+                binding.rvKeymaps.post { refreshKeymapList() }
             },
             getActiveId = { repository.getActiveKeymapId() },
-            isKeymapEnabled = { repository.isKeymapEnabled(it) }
+            isKeymapEnabled = { repository.isKeymapEnabled(it) },
+            getPriorityIndex = { id -> repository.getEnabledOrderedList().indexOf(id) }
         )
         binding.rvKeymaps.layoutManager = LinearLayoutManager(this)
         binding.rvKeymaps.adapter = adapter
     }
 
     private fun refreshKeymapList() {
+        val orderedEnabled = repository.getEnabledOrderedList()
         allKeymaps = repository.listAllKeymaps().sortedWith(Comparator { a, b ->
+            val idxA = orderedEnabled.indexOf(a.id)
+            val idxB = orderedEnabled.indexOf(b.id)
             when {
+                idxA != -1 && idxB != -1 -> idxA.compareTo(idxB)
+                idxA != -1 -> -1
+                idxB != -1 -> 1
                 a.id == "English" -> -1
                 b.id == "English" -> 1
                 a.id == "Tamil 26" -> -1
@@ -340,7 +496,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyFilter() {
         val query = binding.editSearchKeymap.text?.toString()?.trim()?.lowercase() ?: ""
-        val enabledIds = repository.getEnabledKeymapIds()
 
         val filteredByChip = when {
             binding.chipFilterEnabled.isChecked -> repository.getEnabledKeymaps()
@@ -381,7 +536,8 @@ class MainActivity : AppCompatActivity() {
         private val onSelected: (KeymapInfo) -> Unit,
         private val onToggleEnabled: (KeymapInfo, Boolean) -> Unit,
         private val getActiveId: () -> String,
-        private val isKeymapEnabled: (String) -> Boolean
+        private val isKeymapEnabled: (String) -> Boolean,
+        private val getPriorityIndex: (String) -> Int
     ) : RecyclerView.Adapter<KeymapAdapter.ViewHolder>() {
 
         private var items = listOf<KeymapInfo>()
@@ -400,10 +556,12 @@ class MainActivity : AppCompatActivity() {
             val item = items[position]
             val isActive = item.id == getActiveId()
             val isEnabled = isKeymapEnabled(item.id)
+            val priorityIdx = getPriorityIndex(item.id)
 
             holder.radioSelected.isChecked = isActive
             holder.txtName.text = item.displayName
-            holder.txtDetails.text = "${item.ruleCount} rules • Author: ${item.author}"
+            val priorityPrefix = if (priorityIdx >= 0) "#${priorityIdx + 1} • " else ""
+            holder.txtDetails.text = "${priorityPrefix}${item.ruleCount} rules • Author: ${item.author}"
             holder.badgeSource.text = if (item.isBuiltIn) "BUILT-IN" else "CUSTOM"
 
             holder.badgeActive.visibility = if (isActive) View.VISIBLE else View.GONE

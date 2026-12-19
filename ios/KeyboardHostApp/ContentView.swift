@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import CoreImage.CIFilterBuiltins
 
 struct ContentView: View {
     @StateObject private var store = KeymapStore.shared
@@ -9,7 +10,10 @@ struct ContentView: View {
     @State private var importedName = ""
     @State private var testText = ""
     @State private var showEmojiSheet = false
+    @State private var showSupportInfoAlert = false
+    @State private var showUpiQrSheet = false
     @State private var currentEmojis: [String] = KeymapStore.shared.getCustomEmojisList()
+    @State private var dontLearnFromTyping: Bool = KeymapStore.shared.isDontLearnFromTyping()
     @State private var learnedCounts: (tamil: Int, english: Int) = SuggestionManager.shared.getLearnedCounts()
     @State private var statusBanner: String? = nil
 
@@ -72,49 +76,65 @@ struct ContentView: View {
                 }
 
                 Section(header: HStack {
-                    Text("Installed Keymap Layouts (\(store.availableKeymaps.count))")
+                    Text("Layouts (\(store.enabledKeymapOrder.count)/\(store.availableKeymaps.count))")
                         .font(.subheadline)
                         .bold()
                     Spacer()
+                    Button(action: {
+                        store.disableAllKeymaps()
+                        statusBanner = "All layouts disabled. Enable layouts one by one in priority order."
+                    }) {
+                        Text("Disable All")
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                    }
                     Button(action: { showImporter = true }) {
                         Label("Import XML", systemImage: "plus.circle.fill")
                             .font(.caption)
                     }
                 }) {
-                    ForEach(store.availableKeymaps) { keymap in
-                        HStack {
+                    ForEach(store.sortedAvailableKeymapsForSettings()) { keymap in
+                        let isEnabled = store.isKeymapEnabled(keymap.id)
+                        let priorityIdx = store.priorityIndex(for: keymap.id)
+                        HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(keymap.displayName)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.primary)
+                                HStack(spacing: 6) {
+                                    Text(keymap.displayName)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(.primary)
+                                    if keymap.id == store.activeKeymapId && isEnabled {
+                                        Text("ACTIVE")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(Color.blue.opacity(0.15))
+                                            .foregroundColor(.blue)
+                                            .cornerRadius(4)
+                                    }
+                                }
 
+                                let priorityPrefix = priorityIdx != nil ? "#\(priorityIdx! + 1) • " : ""
                                 let gridSuffix = keymap.r1Size > 0
                                     ? " • Grid \(keymap.r1Size)-\(keymap.r2Size)-\(keymap.r3Size)-\(keymap.r4Size)"
                                     : ""
-                                Text("\(keymap.ruleCount) mappings\(gridSuffix) • \(keymap.author)")
+                                Text("\(priorityPrefix)\(keymap.ruleCount) mappings\(gridSuffix) • \(keymap.author)")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                store.selectKeymap(id: keymap.id)
                             }
 
                             Spacer()
 
-                            if keymap.id == store.activeKeymapId {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.blue)
-                                    .font(.title3)
-                            }
-
-                            Text(keymap.isBuiltIn ? "BUILT-IN" : "CUSTOM")
-                                .font(.system(size: 9, weight: .bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(keymap.isBuiltIn ? Color.blue.opacity(0.1) : Color.green.opacity(0.1))
-                                .foregroundColor(keymap.isBuiltIn ? .blue : .green)
-                                .cornerRadius(4)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            store.selectKeymap(id: keymap.id)
+                            Toggle("", isOn: Binding(
+                                get: { store.isKeymapEnabled(keymap.id) },
+                                set: { enabled in
+                                    store.setKeymapEnabled(keymap.id, enabled: enabled)
+                                }
+                            ))
+                            .labelsHidden()
                         }
                     }
                 }
@@ -149,7 +169,16 @@ struct ContentView: View {
                     .padding(.vertical, 4)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Auto-learning words: \(learnedCounts.tamil) Tamil, \(learnedCounts.english) English")
+                        Toggle("Don't learn from my typing (learn only if permitted)", isOn: $dontLearnFromTyping)
+                            .font(.footnote)
+                            .onChange(of: dontLearnFromTyping) { newValue in
+                                store.setDontLearnFromTyping(newValue)
+                                statusBanner = newValue ? "Typing learning turned OFF." : "On-device word learning permitted."
+                            }
+
+                        Text(dontLearnFromTyping
+                             ? "Typing learning is OFF (learns only if permitted) • Saved: \(learnedCounts.tamil) Tamil, \(learnedCounts.english) English"
+                             : "Learning permitted (on-device only): \(learnedCounts.tamil) Tamil, \(learnedCounts.english) English")
                             .font(.caption)
                             .foregroundColor(.secondary)
 
@@ -183,6 +212,59 @@ struct ContentView: View {
                                     .multilineTextAlignment(.center)
                                 Spacer()
                             }
+                        }
+                    }
+                }
+
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text("☕ Buy Coffee or Toffee for me ❤️")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(action: {
+                                showSupportInfoAlert = true
+                            }) {
+                                Image(systemName: "info.circle")
+                                    .font(.caption)
+                                    .foregroundColor(.blue)
+                            }
+                            .buttonStyle(.plain)
+                            .alert(isPresented: $showSupportInfoAlert) {
+                                Alert(
+                                    title: Text("☕ Buy Coffee or Toffee ❤️"),
+                                    message: Text("We are not collecting any data and we are not selling any ads. We keep this free app updated only through your voluntary support."),
+                                    dismissButton: .default(Text("OK"))
+                                )
+                            }
+                        }
+
+                        HStack {
+                            Text("siva585@federal")
+                                .font(.caption)
+                                .bold()
+                                .foregroundColor(.blue)
+                            Spacer()
+                            Button(action: {
+                                showUpiQrSheet = true
+                            }) {
+                                Text("QR")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.bordered)
+                            .sheet(isPresented: $showUpiQrSheet) {
+                                UpiQrSheetView(upiId: "siva585@federal")
+                            }
+
+                            Button(action: {
+                                UIPasteboard.general.string = "siva585@federal"
+                                statusBanner = "UPI ID copied: siva585@federal"
+                            }) {
+                                Text("Copy")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.bordered)
                         }
                     }
                 }
@@ -241,12 +323,83 @@ struct ContentView: View {
 
     private func refreshPersonalization() {
         currentEmojis = store.getCustomEmojisList()
+        dontLearnFromTyping = store.isDontLearnFromTyping()
         learnedCounts = SuggestionManager.shared.getLearnedCounts()
     }
 
     private var activeKeymapName: String {
         store.availableKeymaps.first(where: { $0.id == store.activeKeymapId })?.displayName
             ?? "[English] English (Unicode) - Open Keyboard Community"
+    }
+}
+
+private struct UpiQrSheetView: View {
+    @Environment(\.presentationMode) private var presentationMode
+    let upiId: String
+
+    private func makeQrImage(from string: String) -> UIImage? {
+        let context = CIContext()
+        let filter = CIFilter.qrCodeGenerator()
+        filter.setValue(Data(string.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let outputImage = filter.outputImage else { return nil }
+        let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        guard let cgImg = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cgImg)
+    }
+
+    private func shareQrImage(_ image: UIImage) {
+        let vc = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let root = scene.windows.first?.rootViewController {
+            root.present(vc, animated: true)
+        }
+    }
+
+    var body: some View {
+        let qrImg = makeQrImage(from: "upi://pay?pa=\(upiId)")
+        return NavigationView {
+            VStack(spacing: 16) {
+                if let img = qrImg {
+                    Image(uiImage: img)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 220, height: 220)
+                        .padding(14)
+                        .background(Color.white)
+                        .cornerRadius(12)
+                }
+
+                Text(upiId)
+                    .font(.headline)
+                    .foregroundColor(.blue)
+
+                Text("Scan with any UPI app or save/share the QR image to upload from Photos.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+
+                if let img = qrImg {
+                    Button(action: { shareQrImage(img) }) {
+                        Label("Save / Share QR", systemImage: "square.and.arrow.up")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Buy Coffee or Toffee")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
+        }
     }
 }
 
