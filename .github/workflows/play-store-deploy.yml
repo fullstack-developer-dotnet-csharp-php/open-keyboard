@@ -72,6 +72,22 @@ jobs:
         working-directory: ./android
         run: gradle testDebugUnitTest --no-daemon
 
+      - name: Compute Version Metadata
+        run: |
+          VERSION_CODE=$((10 + ${{ github.run_number }}))
+          if [ -n "${{ github.event.inputs.version_name }}" ]; then
+            VERSION_NAME="${{ github.event.inputs.version_name }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="2.0.1"
+          fi
+          APP_ID="${{ github.event.inputs.application_id || vars.ANDROID_APPLICATION_ID || 'org.openkeyboard' }}"
+          echo "ANDROID_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "ANDROID_APPLICATION_ID=${APP_ID}" >> "$GITHUB_ENV"
+          echo "Building ${APP_ID} versionName=${VERSION_NAME} versionCode=${VERSION_CODE}"
+
       - name: Build Signed Release Android App Bundle (.aab)
         working-directory: ./android
         env:
@@ -79,9 +95,6 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_VERSION_CODE: ${{ 10 + github.run_number }}
-          ANDROID_VERSION_NAME: ${{ github.event.inputs.version_name || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '2.0.1' }}
-          ANDROID_APPLICATION_ID: ${{ github.event.inputs.application_id || vars.ANDROID_APPLICATION_ID || 'org.openkeyboard' }}
         run: gradle bundleRelease --no-daemon
 
       - name: Cleanup Keystore from Runner
