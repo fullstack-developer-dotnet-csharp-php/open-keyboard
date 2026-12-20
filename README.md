@@ -192,6 +192,31 @@ See [docs/XML_KEYMAP_SPECIFICATION.md](docs/XML_KEYMAP_SPECIFICATION.md) for com
 
 ---
 
+## 🪟 Open Tamil Keyboard for Windows (10 & 11)
+
+The [`windows/`](windows/) folder contains the native **.NET 10 WinForms** system-tray desktop app and All-Users installer (`OpenTamilKeyboard-Setup.exe`) with:
+* **10 built-in layouts:** `Tamil 26`, `Tamil 26DT`, `Simple`, `SimpleDT`, `Tamil 99`, `English`, plus 4 **TACE-16** equivalents.
+* **Separate Shift control:** `Left Shift` = English CAPS (`A–Z`), `Right Shift` = English small (`a–z`), normal key = Tamil, Shift + digits/symbols = standard physical Shift.
+* **Safe defaults:** Starts **OFF (System English)** every launch; auto-start with Windows is **unchecked by default** (opt-in only).
+* **100% offline:** Zero ads, zero tracking, zero license checks.
+
+---
+
+## 🔐 Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+### Team Roles
+* **Author / Maintainer:** [Siva Subramaniyam (`fullstack-developer-dotnet-csharp-php`)](https://github.com/fullstack-developer-dotnet-csharp-php)
+* **Reviewers:** [Siva Subramaniyam (`fullstack-developer-dotnet-csharp-php`)](https://github.com/fullstack-developer-dotnet-csharp-php)
+* **Approvers:** [Siva Subramaniyam (`fullstack-developer-dotnet-csharp-php`)](https://github.com/fullstack-developer-dotnet-csharp-php)
+
+### Privacy & Build Integrity
+* All signed Windows releases (`OpenTamilKeyboard.exe` and `OpenTamilKeyboard-Setup.exe`) are built strictly from this public repository on **GitHub-hosted `windows-latest` runners**.
+* Open Tamil Keyboard operates 100% offline and does not collect, store, or transmit any user keystrokes or personal data. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+
+---
+
 ## 📄 License
 
 Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for more information.

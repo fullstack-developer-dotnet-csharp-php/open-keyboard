@@ -528,6 +528,13 @@ async function typeKeySequence(page, keys) {
     if (out !== exp) throw new Error(`Tamil 26DT ${k}+g expected '${exp}', got '${out}'`);
   }
   console.log('✓ Verified Tamil 26DT uyir + g -> uyir + ஃ (hg/jg/kg/lg/yg/ng)!');
+  for (const [seq, exp] of [['qgg', 'ஸ்ரீ'], ['wgg', 'க்ஷ'], ['egg', 'ஹ'], ['rgg', 'ஷ'], ['tgg', 'ஸ'], ['ygg', 'ஜ'], ['ugg', 'ஶ'], ['igg', 'ௐ']]) {
+    await page.click('#btnClear');
+    await typeKeySequence(page, seq.split(''));
+    const out = await page.inputValue('#editor');
+    if (out !== exp) throw new Error(`Tamil 26DT ${seq} expected '${exp}', got '${out}'`);
+  }
+  console.log('✓ Verified Tamil 26DT double-dot Sanskrit (qgg..igg)!');
 
   await page.click('#btnClear');
   const dtKeyJ = page.locator('.gboard-key:has(.key-hint-badge:text-is("j")), .gboard-key:has(.key-main-text:text-is("இ"))').first();
@@ -643,6 +650,13 @@ async function typeKeySequence(page, keys) {
     if (out !== exp) throw new Error(`SimpleDT ${k}+l expected '${exp}', got '${out}'`);
   }
   console.log('✓ Verified SimpleDT Layout keycaps and typing (incl. zl/xl/cl/vl/bl/nl -> uyir + ஃ)!');
+  for (const [seq, exp] of [['qll', 'ஸ்ரீ'], ['wll', 'க்ஷ'], ['ell', 'ஹ'], ['rll', 'ஷ'], ['tll', 'ஸ'], ['yll', 'ஜ'], ['ull', 'ஶ'], ['ill', 'ௐ']]) {
+    await page.click('#btnClear');
+    await typeKeySequence(page, seq.split(''));
+    const out = await page.inputValue('#editor');
+    if (out !== exp) throw new Error(`SimpleDT ${seq} expected '${exp}', got '${out}'`);
+  }
+  console.log('✓ Verified SimpleDT double-dot Sanskrit (qll..ill)!');
   await page.screenshot({ path: path.join(artDir, 'test_simpledt_verified.png') });
 
   // 10. Verifying Keyboard Selection dropdown shows only the 6 supported layouts & is scrollable

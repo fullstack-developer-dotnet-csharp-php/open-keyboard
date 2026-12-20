@@ -1,0 +1,107 @@
+name: Windows Build, Sign & Release
+
+on:
+  push:
+    tags:
+      - 'windows-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    outputs:
+      unsigned_artifact_id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run unit tests
+        working-directory: windows
+        run: dotnet test tests/OpenTamilKeyboardWindows.Tests/OpenTamilKeyboardWindows.Tests.csproj -c Release
+
+      - name: Publish OpenTamilKeyboard.exe (self-contained win-x64)
+        working-directory: windows
+        run: |
+          dotnet publish OpenTamilKeyboardWindows.csproj -c Release -r win-x64 --self-contained true -o ../release-out
+          New-Item -ItemType Directory -Force -Path installer/payload | Out-Null
+          Copy-Item ../release-out/OpenTamilKeyboard.exe installer/payload/OpenTamilKeyboard.exe -Force
+
+      - name: Publish OpenTamilKeyboard-Setup.exe (All-Users installer)
+        working-directory: windows
+        run: |
+          dotnet publish installer/OpenTamilKeyboardSetup.csproj -c Release -r win-x64 --self-contained true -o ../release-out
+          Get-ChildItem ../release-out -Filter '*.pdb' | Remove-Item -Force
+          Get-ChildItem ../release-out -Filter '*.exe' | Select-Object Name, Length
+
+      - name: Upload unsigned Windows artifacts (required for SignPath origin check)
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenTamilKeyboard-Windows-Unsigned
+          path: |
+            release-out/OpenTamilKeyboard.exe
+            release-out/OpenTamilKeyboard-Setup.exe
+          retention-days: 30
+
+  sign-windows:
+    needs: build-windows
+    # Enable after SignPath Foundation approval by setting repo variable SIGNPATH_ENABLED=true
+    # and adding secrets SIGNPATH_API_TOKEN and SIGNPATH_ORGANIZATION_ID.
+    if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Submit signing request to SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'open-tamil-keyboard' }}
+          signing-policy-slug: ${{ startsWith(github.ref, 'refs/tags/windows-v') && 'release-signing' || 'test-signing' }}
+          github-artifact-id: ${{ needs.build-windows.outputs.unsigned_artifact_id }}
+          wait-for-completion: true
+          output-artifact-directory: ./signed-out
+
+      - name: Upload signed Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenTamilKeyboard-Windows-Signed
+          path: |
+            signed-out/OpenTamilKeyboard.exe
+            signed-out/OpenTamilKeyboard-Setup.exe
+          retention-days: 90
+
+  publish-release:
+    needs: [build-windows, sign-windows]
+    if: ${{ always() && needs.build-windows.result == 'success' && startsWith(github.ref, 'refs/tags/windows-v') && (needs.sign-windows.result == 'success' || needs.sign-windows.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download signed artifacts
+        if: ${{ needs.sign-windows.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: OpenTamilKeyboard-Windows-Signed
+          path: release-files
+
+      - name: Download unsigned artifacts (before SignPath activation)
+        if: ${{ needs.sign-windows.result == 'skipped' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: OpenTamilKeyboard-Windows-Unsigned
+          path: release-files
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Open Tamil Keyboard for Windows ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release-files/OpenTamilKeyboard.exe
+            release-files/OpenTamilKeyboard-Setup.exe

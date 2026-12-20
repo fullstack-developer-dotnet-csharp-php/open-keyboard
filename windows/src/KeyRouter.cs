@@ -21,7 +21,8 @@ public static class KeyRouter
         bool shiftFollowsCapsLock,
         bool capsLockSwitchesToEnglish,
         bool isEnglishLayout,
-        bool legacyShiftPassthrough = false)
+        bool legacyShiftPassthrough = false,
+        bool rightShiftTypesSanskrit = false)
     {
         if (isEnglishLayout)
         {
@@ -38,16 +39,15 @@ public static class KeyRouter
             return KeyActionKind.Base;
         }
 
-        // Right Shift always accesses the ThirdKey (Sanskrit / Grantha) layer
+        // Right Shift:
+        //   Default (rightShiftTypesSanskrit == false): English small (a-z) — no Sanskrit on Shift.
+        //   Opt-in  (rightShiftTypesSanskrit == true):  ThirdKey (Sanskrit / Grantha).
         if (rightShiftDown && !leftShiftDown)
-            return KeyActionKind.ThirdKey;
+            return rightShiftTypesSanskrit ? KeyActionKind.ThirdKey : KeyActionKind.SmallEnglish;
 
-        // Left Shift switches temporarily to English:
-        //   When shiftFollowsCapsLock is ON (default):
-        //     CapsLock ON  + Left Shift -> English CAPS (A-Z)
-        //     CapsLock OFF + Left Shift -> English small (a-z)
-        //   When shiftFollowsCapsLock is OFF:
-        //     Left Shift -> English CAPS (A-Z)
+        // Left Shift:
+        //   Default (shiftFollowsCapsLock == false): English CAPS (A-Z).
+        //   Opt-in  (shiftFollowsCapsLock == true):  CapsLock ON -> CAPS (A-Z), OFF -> small (a-z).
         if (leftShiftDown)
         {
             if (shiftFollowsCapsLock)

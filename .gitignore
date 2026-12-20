@@ -33,6 +33,9 @@ keystore.properties
 windows/bin/
 windows/obj/
 windows/publish/
+windows/installer/payload/
+windows/installer/bin/
+windows/installer/obj/
 windows/tests/**/bin/
 windows/tests/**/obj/
 *.pdb

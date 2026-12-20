@@ -26,6 +26,10 @@ public sealed class TrayApplicationContext : ApplicationContext
         "SimpleDT.xml",
         "Tamil 99.xml",
         "English.xml",
+        "Tamil_TACE_Tamil26.xml",
+        "Tamil_TACE_Tamil26DT.xml",
+        "Tamil_TACE_Simple.xml",
+        "Tamil_TACE_SimpleDT.xml",
     ];
 
     public TrayApplicationContext()
@@ -35,12 +39,17 @@ public sealed class TrayApplicationContext : ApplicationContext
         _settings.DisabledKeymaps ??= [];
         _settings.Hotkeys ??= DefaultHotkeys();
 
-        _tamilIcon = CreateBadgeIcon("த", Color.FromArgb(29, 78, 216), Color.White);
-        _offIcon = CreateBadgeIcon("EN", Color.FromArgb(100, 116, 139), Color.White);
+        _tamilIcon = CreateBadgeIcon("த", UiTheme.Navy, UiTheme.Accent, UiTheme.Accent);
+        _offIcon = CreateBadgeIcon("EN", Color.FromArgb(51, 65, 85), Color.White, Color.FromArgb(148, 163, 184));
 
         LoadAllKeymaps();
 
-        _menu = new ContextMenuStrip();
+        _menu = new ContextMenuStrip
+        {
+            Renderer = new UiTheme.ModernMenuRenderer(),
+            Font = new Font("Segoe UI", 9.5f),
+            Padding = new Padding(0, 6, 0, 6),
+        };
         _notifyIcon = new NotifyIcon
         {
             Icon = _offIcon,
@@ -53,13 +62,15 @@ public sealed class TrayApplicationContext : ApplicationContext
         _hook = new KeyboardHook
         {
             ShiftFollowsCapsLock = _settings.ShiftFollowsCapsLock,
+            RightShiftTypesSanskrit = _settings.RightShiftTypesSanskrit,
             CapsLockSwitchesToEnglish = _settings.CapsLockSwitchesToEnglish,
             LegacyShiftInImportedXml = _settings.LegacyShiftInImportedXml,
             OnHotkeyDigit = HandleHotkeyDigit,
         };
         _hook.Start();
 
-        SelectLayout(_settings.ActiveLayout, showFontBalloon: false);
+        var initialLayout = _settings.StartKeymapOff ? null : _settings.ActiveLayout;
+        SelectLayout(initialLayout, showFontBalloon: false);
         RebuildMenu();
         ShowBalloon("Open Tamil Keyboard is running", GetStatusSummary());
     }
@@ -88,8 +99,8 @@ public sealed class TrayApplicationContext : ApplicationContext
             _keymaps.Add(OpenXmlParser.Parse(reader.ReadToEnd(), filename, isBuiltIn: true));
         }
 
-        // Load from portable folder next to .exe AND user AppData folder (deduped by filename)
-        var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Load from portable folder next to .exe AND user AppData folder (deduped by filename, skipping embedded built-ins)
+        var seenFiles = new HashSet<string>(_keymaps.Select(k => k.Info.Filename), StringComparer.OrdinalIgnoreCase);
         var extraDirs = new[]
         {
             Path.Combine(AppContext.BaseDirectory, "keymaps"),
@@ -133,7 +144,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (_hook.ActiveEngine is not null)
             SelectLayout(null, showFontBalloon: false);
         else
-            SelectLayout(_settings.ActiveLayout ?? "Tamil 26DT.xml", showFontBalloon: true);
+            SelectLayout(_settings.LastUsedLayout ?? _settings.ActiveLayout ?? "Tamil 26DT.xml", showFontBalloon: true);
     }
 
     private void SelectLayout(string? filename, bool showFontBalloon)
@@ -163,6 +174,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         };
         _hook.ActiveEngine = engine;
         _settings.ActiveLayout = km.Info.Filename;
+        _settings.LastUsedLayout = km.Info.Filename;
         SettingsStore.Save(_settings);
 
         var isTamil = !km.Info.Language.Equals("English", StringComparison.OrdinalIgnoreCase);
@@ -195,29 +207,58 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         _menu.Items.Clear();
         var activeFile = _hook.ActiveEngine?.ParsedKeymap.Info.Filename;
+        var activeName = _hook.ActiveEngine?.ParsedKeymap.Info.Keyboard ?? "Off (English)";
         var disabled = new HashSet<string>(_settings.DisabledKeymaps ?? [], StringComparer.OrdinalIgnoreCase);
+
+        var statusHeader = new ToolStripMenuItem($"Open Tamil Keyboard  •  {activeName}")
+        {
+            Enabled = false,
+            Font = new Font("Segoe UI Semibold", 9f),
+        };
+        _menu.Items.Add(statusHeader);
+        _menu.Items.Add(new ToolStripSeparator());
 
         var offItem = new ToolStripMenuItem("Off (System English)  [Alt+0]")
         {
             Checked = activeFile is null,
+            Font = new Font("Segoe UI", 9.5f, activeFile is null ? FontStyle.Bold : FontStyle.Regular),
         };
         offItem.Click += (_, _) => SelectLayout(null, showFontBalloon: false);
         _menu.Items.Add(offItem);
 
         _menu.Items.Add(new ToolStripSeparator());
 
-        var builtIns = _keymaps.Where(k => k.Info.IsBuiltIn && !disabled.Contains(k.Info.Filename)).ToList();
+        var builtIns = _keymaps.Where(k => k.Info.IsBuiltIn && !k.Info.Encoding.Equals("TACE", StringComparison.OrdinalIgnoreCase) && !disabled.Contains(k.Info.Filename)).ToList();
+        var builtInTace = _keymaps.Where(k => k.Info.IsBuiltIn && k.Info.Encoding.Equals("TACE", StringComparison.OrdinalIgnoreCase) && !disabled.Contains(k.Info.Filename)).ToList();
         var extras = _keymaps.Where(k => !k.Info.IsBuiltIn && !disabled.Contains(k.Info.Filename)).ToList();
 
         foreach (var km in builtIns)
         {
+            var isActive = string.Equals(activeFile, km.Info.Filename, StringComparison.OrdinalIgnoreCase);
             var item = new ToolStripMenuItem($"{km.Info.Keyboard}{GetHotkeySuffix(km.Info.Filename)}")
             {
-                Checked = string.Equals(activeFile, km.Info.Filename, StringComparison.OrdinalIgnoreCase),
+                Checked = isActive,
+                Font = new Font("Segoe UI", 9.5f, isActive ? FontStyle.Bold : FontStyle.Regular),
             };
             var targetFile = km.Info.Filename;
             item.Click += (_, _) => SelectLayout(targetFile, showFontBalloon: true);
             _menu.Items.Add(item);
+        }
+
+        if (builtInTace.Count > 0)
+        {
+            var taceMenu = new ToolStripMenuItem($"TACE-16 ({builtInTace.Count})");
+            foreach (var km in builtInTace)
+            {
+                var item = new ToolStripMenuItem($"{km.Info.Keyboard} (TACE){GetHotkeySuffix(km.Info.Filename)}")
+                {
+                    Checked = string.Equals(activeFile, km.Info.Filename, StringComparison.OrdinalIgnoreCase),
+                };
+                var targetFile = km.Info.Filename;
+                item.Click += (_, _) => SelectLayout(targetFile, showFontBalloon: true);
+                taceMenu.DropDownItems.Add(item);
+            }
+            _menu.Items.Add(taceMenu);
         }
 
         if (extras.Count > 0)
@@ -279,7 +320,9 @@ public sealed class TrayApplicationContext : ApplicationContext
             _openSettingsForm.Activate();
             return;
         }
-        using var form = new SettingsForm(_settings, _keymaps);
+        var activeName = _hook.ActiveEngine?.ParsedKeymap.Info.Keyboard ?? "Off";
+        var activeFile = _hook.ActiveEngine?.ParsedKeymap.Info.Filename ?? "";
+        using var form = new SettingsForm(_settings, _keymaps, activeName, activeFile, ImportCustomXmlAndReturn);
         _openSettingsForm = form;
         var result = form.ShowDialog();
         _openSettingsForm = null;
@@ -287,12 +330,20 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (result == DialogResult.OK)
         {
             _hook.ShiftFollowsCapsLock = _settings.ShiftFollowsCapsLock;
+            _hook.RightShiftTypesSanskrit = _settings.RightShiftTypesSanskrit;
             _hook.CapsLockSwitchesToEnglish = _settings.CapsLockSwitchesToEnglish;
             _hook.LegacyShiftInImportedXml = _settings.LegacyShiftInImportedXml;
             if (_hook.ActiveEngine is not null)
                 _hook.ActiveEngine.BackspaceAsUndo = _settings.BackspaceAsUndo;
             RebuildMenu();
         }
+    }
+
+    private IReadOnlyList<ParsedKeymap>? ImportCustomXmlAndReturn()
+    {
+        var countBefore = _keymaps.Count;
+        ImportCustomXml();
+        return _keymaps.Count != countBefore ? _keymaps.ToList() : null;
     }
 
     private void ImportCustomXml()
@@ -336,24 +387,8 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         var active = _hook.ActiveEngine?.ParsedKeymap.Info.Keyboard ?? "Off";
         var isBuiltIn = _hook.ActiveEngine?.ParsedKeymap.Info.IsBuiltIn ?? true;
-        var modeNote = isBuiltIn
-            ? "• Normal key (no Shift) → Tamil\n" +
-              "• CapsLock OFF + Left Shift + key → English small (a–z)\n" +
-              "• CapsLock ON  + Left Shift + key → English CAPS (A–Z)\n" +
-              "• Right Shift + q..i / m → Sanskrit / Grantha (ஸ்ரீ, க்ஷ, ஹ, ஷ, ஸ, ஜ, ஶ, ௐ, ஃ)"
-            : "• Imported XML active: Shift+key passes directly into the XML layout rules\n" +
-              "  (supports Phonetic, OldTypewriter, Bamini, Tamil99, etc.)\n" +
-              "• Space & Enter commit matching XML rules automatically";
-
-        var msg =
-            $"Active Layout: {active}\n\n" +
-            $"{modeNote}\n\n" +
-            "Tips:\n" +
-            "• Right-click tray icon → Settings & Hotkeys... to customize Alt+1..9 and hide unused layouts\n" +
-            "• Double-click tray icon to quick-toggle Off / last layout\n" +
-            "• Composition buffer resets automatically on mouse clicks and window switches\n\n" +
-            "100% offline — zero internet, zero permissions, zero license checks.";
-        MessageBox.Show(msg, "Open Tamil Keyboard — Windows Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        using var guide = new TypingGuideForm(active, isBuiltIn);
+        guide.ShowDialog();
     }
 
     private string GetStatusSummary()
@@ -378,23 +413,29 @@ public sealed class TrayApplicationContext : ApplicationContext
         catch { }
     }
 
-    private static Icon CreateBadgeIcon(string label, Color bg, Color fg)
+    private static Icon CreateBadgeIcon(string label, Color bg, Color fg, Color ring)
     {
-        using var bmp = new Bitmap(32, 32);
+        using var bmp = new Bitmap(48, 48);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         g.Clear(Color.Transparent);
 
-        using (var brush = new SolidBrush(bg))
-            g.FillEllipse(brush, 1, 1, 30, 30);
+        var outer = new Rectangle(1, 1, 45, 45);
+        using (var path = UiTheme.RoundedRect(outer, 12))
+        {
+            using var brush = new SolidBrush(bg);
+            g.FillPath(brush, path);
+            using var pen = new Pen(ring, 2.5f);
+            g.DrawPath(pen, path);
+        }
 
-        var fontSize = label.Length == 1 ? 14f : 11f;
+        var fontSize = label.Length == 1 ? 21f : 15f;
         var fontFamily = label.Length == 1 ? "Nirmala UI" : "Segoe UI";
         using var font = new Font(fontFamily, fontSize, FontStyle.Bold, GraphicsUnit.Point);
         using var textBrush = new SolidBrush(fg);
         var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString(label, font, textBrush, new RectangleF(0, 1, 32, 31), sf);
+        g.DrawString(label, font, textBrush, new RectangleF(0, 2, 48, 45), sf);
 
         var hIcon = bmp.GetHicon();
         return Icon.FromHandle(hIcon);

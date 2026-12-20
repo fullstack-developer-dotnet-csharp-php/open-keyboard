@@ -16,6 +16,7 @@ internal static class Program
             return;
         }
 
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         ApplicationConfiguration.Initialize();
         Application.Run(new TrayApplicationContext());
     }

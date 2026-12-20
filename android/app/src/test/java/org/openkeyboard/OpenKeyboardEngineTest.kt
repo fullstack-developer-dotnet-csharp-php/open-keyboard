@@ -332,6 +332,20 @@ class OpenKeyboardEngineTest {
         assertEquals("ஒ", engine.handleKeyPress('n').insertText)
         assertEquals("ஓ", engine.handleKeyPress('n').insertText)
 
+        // Double-dot Sanskrit/Grantha (qgg..igg) in Tamil 26DT
+        for ((seq, exp) in listOf(
+            "qgg" to "ஸ்ரீ", "wgg" to "க்ஷ", "egg" to "ஹ", "rgg" to "ஷ",
+            "tgg" to "ஸ", "ygg" to "ஜ", "ugg" to "ஶ", "igg" to "ௐ"
+        )) {
+            engine.reset()
+            var last = ""
+            for (ch in seq) last = engine.handleKeyPress(ch).insertText
+            assertEquals("Tamil 26DT $seq", exp, last)
+        }
+        engine.reset()
+        for (ch in "wgg") engine.handleKeyPress(ch)
+        assertEquals("க்ஷ்", engine.handleKeyPress('g').insertText)
+
         // Consonant + vowel lengthening with 'g' (sjg->கீ, skg->கூ, slg->கே, sng->கோ)
         engine.reset()
         engine.handleKeyPress('s'); engine.handleKeyPress('j')
@@ -523,6 +537,20 @@ class OpenKeyboardEngineTest {
         assertEquals(null, engine.getLongPressChar('a'))
         assertEquals(null, engine.getLongPressChar('d'))
         assertEquals(null, engine.getLongPressChar('o'))
+
+        // Double-dot Sanskrit/Grantha (qll..ill) in SimpleDT
+        for ((seq, exp) in listOf(
+            "qll" to "ஸ்ரீ", "wll" to "க்ஷ", "ell" to "ஹ", "rll" to "ஷ",
+            "tll" to "ஸ", "yll" to "ஜ", "ull" to "ஶ", "ill" to "ௐ"
+        )) {
+            engine.reset()
+            var last = ""
+            for (ch in seq) last = engine.handleKeyPress(ch).insertText
+            assertEquals("SimpleDT $seq", exp, last)
+        }
+        engine.reset()
+        for (ch in "wll") engine.handleKeyPress(ch)
+        assertEquals("க்ஷ்", engine.handleKeyPress('l').insertText)
 
         // Dot-free Sanskrit long-press: ஜ, ஷ, க்ஷ; + l adds dot; ஜயலலத & பஷப
         val longY = engine.getLongPressChar('y')!!

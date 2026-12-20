@@ -5,8 +5,12 @@ namespace OpenTamilKeyboardWindows;
 
 public sealed class AppSettings
 {
-    public string? ActiveLayout { get; set; } = "Tamil 26DT.xml";
-    public bool ShiftFollowsCapsLock { get; set; } = true;
+    public string? ActiveLayout { get; set; } = null; // Off (System English) by default
+    public string? LastUsedLayout { get; set; } = "Tamil 26DT.xml";
+    public bool StartKeymapOff { get; set; } = true;
+    public bool ShiftFollowsCapsLock { get; set; } = false;
+    public bool RightShiftTypesSanskrit { get; set; } = false;
+    public int ShiftModeVersion { get; set; } = 2;
     public bool CapsLockSwitchesToEnglish { get; set; }
     public bool BackspaceAsUndo { get; set; } = true;
     public bool LegacyShiftInImportedXml { get; set; } = true;
@@ -42,7 +46,16 @@ public static class SettingsStore
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath);
-                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                var loaded = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                if (loaded.ShiftModeVersion < 2)
+                {
+                    // v1.3.0 default: Left Shift = English CAPS, Right Shift = English small (no Sanskrit on Shift)
+                    loaded.ShiftFollowsCapsLock = false;
+                    loaded.RightShiftTypesSanskrit = false;
+                    loaded.ShiftModeVersion = 2;
+                    Save(loaded);
+                }
+                return loaded;
             }
         }
         catch { }
@@ -64,8 +77,11 @@ public static class SettingsStore
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-            return key?.GetValue(RunValueName) is string s && !string.IsNullOrWhiteSpace(s);
+            using var hkcu = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
+            if (hkcu?.GetValue(RunValueName) is string s1 && !string.IsNullOrWhiteSpace(s1))
+                return true;
+            using var hklm = Registry.LocalMachine.OpenSubKey(RunKeyPath, writable: false);
+            return hklm?.GetValue(RunValueName) is string s2 && !string.IsNullOrWhiteSpace(s2);
         }
         catch { return false; }
     }

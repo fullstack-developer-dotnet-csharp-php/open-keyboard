@@ -57,7 +57,8 @@ public sealed class KeyboardHook : IDisposable
     private bool _winDown;
 
     public OpenKeyboardEngine? ActiveEngine { get; set; }
-    public bool ShiftFollowsCapsLock { get; set; } = true;
+    public bool ShiftFollowsCapsLock { get; set; } = false;
+    public bool RightShiftTypesSanskrit { get; set; } = false;
     public bool CapsLockSwitchesToEnglish { get; set; }
     public bool LegacyShiftInImportedXml { get; set; } = true;
     public Action<int>? OnHotkeyDigit { get; set; }
@@ -182,7 +183,7 @@ public sealed class KeyboardHook : IDisposable
                 var backAction = KeyRouter.ResolveAction(
                     leftShift, rightShift, capsOn,
                     ShiftFollowsCapsLock, CapsLockSwitchesToEnglish,
-                    isEnglish, useLegacyShift);
+                    isEnglish, useLegacyShift, RightShiftTypesSanskrit);
                 var backLayer = backAction == KeyActionKind.CapsEnglish ? "CapsEnglish"
                     : backAction == KeyActionKind.SmallEnglish ? "SmallEnglish"
                     : "Base";
@@ -198,34 +199,49 @@ public sealed class KeyboardHook : IDisposable
             if (mappedChar is null)
                 return CallNextHookEx(_hookId, nCode, wParam, lParam);
 
-            var action = KeyRouter.ResolveAction(
-                leftShift, rightShift, capsOn,
-                ShiftFollowsCapsLock, CapsLockSwitchesToEnglish,
-                isEnglish, useLegacyShift);
+            var isLetter = vk is >= 0x41 and <= 0x5A;
+            var physicalShift = leftShift || rightShift;
 
             EngineResult res;
-            switch (action)
+            if (!isLetter)
             {
-                case KeyActionKind.ThirdKey:
-                    var baseForThird = VkToBaseChar(vk, shifted: false) ?? mappedChar.Value;
-                    res = engine.HandleThirdKey(baseForThird);
-                    break;
-                case KeyActionKind.RawShifted:
-                    var rawShifted = VkToBaseChar(vk, shifted: true) ?? mappedChar.Value;
-                    res = engine.HandleKeyPress(rawShifted, "Base");
-                    break;
-                case KeyActionKind.CapsEnglish:
-                    var upperCh = VkToBaseChar(vk, shifted: true) ?? char.ToUpperInvariant(mappedChar.Value);
-                    res = engine.HandleKeyPress(upperCh, "CapsEnglish");
-                    break;
-                case KeyActionKind.SmallEnglish:
-                    var lowerCh = VkToBaseChar(vk, shifted: false) ?? char.ToLowerInvariant(mappedChar.Value);
-                    res = engine.HandleKeyPress(lowerCh, "SmallEnglish");
-                    break;
-                default:
-                    var baseCh = VkToBaseChar(vk, shifted: false) ?? mappedChar.Value;
-                    res = engine.HandleKeyPress(baseCh, "Base");
-                    break;
+                // Digits & punctuation ALWAYS follow physical Shift (never CapsLock):
+                // e.g. Shift+, -> <, Shift+. -> >, Shift+/ -> ?, Shift+; -> :, Shift+' -> ",
+                //      Shift+[ -> {, Shift+] -> }, Shift+\ -> |, Shift+` -> ~, Shift+1..0 -> !..)
+                // On imported legacy XMLs (or Tamil 99 / ; ' [ ]), pass straight to Base Trie.
+                var exactChar = VkToBaseChar(vk, physicalShift) ?? mappedChar.Value;
+                res = engine.HandleKeyPress(exactChar, "Base");
+            }
+            else
+            {
+                var action = KeyRouter.ResolveAction(
+                    leftShift, rightShift, capsOn,
+                    ShiftFollowsCapsLock, CapsLockSwitchesToEnglish,
+                    isEnglish, useLegacyShift, RightShiftTypesSanskrit);
+
+                switch (action)
+                {
+                    case KeyActionKind.ThirdKey:
+                        var baseForThird = VkToBaseChar(vk, shifted: false) ?? mappedChar.Value;
+                        res = engine.HandleThirdKey(baseForThird);
+                        break;
+                    case KeyActionKind.RawShifted:
+                        var rawShifted = VkToBaseChar(vk, shifted: true) ?? mappedChar.Value;
+                        res = engine.HandleKeyPress(rawShifted, "Base");
+                        break;
+                    case KeyActionKind.CapsEnglish:
+                        var upperCh = VkToBaseChar(vk, shifted: true) ?? char.ToUpperInvariant(mappedChar.Value);
+                        res = engine.HandleKeyPress(upperCh, "CapsEnglish");
+                        break;
+                    case KeyActionKind.SmallEnglish:
+                        var lowerCh = VkToBaseChar(vk, shifted: false) ?? char.ToLowerInvariant(mappedChar.Value);
+                        res = engine.HandleKeyPress(lowerCh, "SmallEnglish");
+                        break;
+                    default:
+                        var baseCh = VkToBaseChar(vk, shifted: false) ?? mappedChar.Value;
+                        res = engine.HandleKeyPress(baseCh, "Base");
+                        break;
+                }
             }
 
             SendBackspacesAndText(res.DeleteCount, res.InsertText);
