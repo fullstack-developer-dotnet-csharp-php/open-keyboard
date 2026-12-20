@@ -113,6 +113,26 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Learned word history cleared", Toast.LENGTH_SHORT).show()
         }
 
+        val windowsSiteUrl = "https://opentamilkeyboard.com/"
+        val windowsText = "To type in Tamil with Tamil26 layout in Windows, please visit opentamilkeyboard.com"
+        val windowsDomain = "opentamilkeyboard.com"
+        val windowsSpan = SpannableString(windowsText)
+        val wStart = windowsText.indexOf(windowsDomain)
+        if (wStart >= 0) {
+            windowsSpan.setSpan(URLSpan(windowsSiteUrl), wStart, wStart + windowsDomain.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        binding.txtWindowsWebsite.text = windowsSpan
+        binding.txtWindowsWebsite.movementMethod = LinkMovementMethod.getInstance()
+        val openWindowsSite: () -> Unit = {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(windowsSiteUrl)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Visit $windowsDomain", Toast.LENGTH_SHORT).show()
+            }
+        }
+        binding.cardWindowsWebsite.setOnClickListener { openWindowsSite() }
+        binding.btnOpenWindowsWebsite.setOnClickListener { openWindowsSite() }
+
         val creditText = "Developed and maintained By Kavin Tech Services"
         val brandName = "Kavin Tech Services"
         val linkUrl = "https://www.linkedin.com/in/fullstack-developer-dotnet-csharp-php/"
