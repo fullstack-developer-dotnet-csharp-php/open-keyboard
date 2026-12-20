@@ -8,6 +8,19 @@ public sealed class AppSettings
     public string? ActiveLayout { get; set; } = "Tamil 26DT.xml";
     public bool ShiftFollowsCapsLock { get; set; } = true;
     public bool CapsLockSwitchesToEnglish { get; set; }
+    public bool BackspaceAsUndo { get; set; } = true;
+    public bool LegacyShiftInImportedXml { get; set; } = true;
+    public bool ShowFontHints { get; set; } = true;
+    public List<string>? DisabledKeymaps { get; set; } = [];
+    public Dictionary<int, string>? Hotkeys { get; set; } = new()
+    {
+        [1] = "Tamil 26.xml",
+        [2] = "Tamil 26DT.xml",
+        [3] = "Simple.xml",
+        [4] = "SimpleDT.xml",
+        [5] = "Tamil 99.xml",
+        [6] = "English.xml",
+    };
 }
 
 public static class SettingsStore

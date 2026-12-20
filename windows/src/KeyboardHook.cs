@@ -6,10 +6,14 @@ namespace OpenTamilKeyboardWindows;
 public sealed class KeyboardHook : IDisposable
 {
     private const int WH_KEYBOARD_LL = 13;
+    private const int WH_MOUSE_LL = 14;
     private const int WM_KEYDOWN = 0x0100;
     private const int WM_KEYUP = 0x0101;
     private const int WM_SYSKEYDOWN = 0x0104;
     private const int WM_SYSKEYUP = 0x0105;
+    private const int WM_LBUTTONDOWN = 0x0201;
+    private const int WM_RBUTTONDOWN = 0x0204;
+    private const int WM_MBUTTONDOWN = 0x0207;
 
     private const int VK_BACK = 0x08;
     private const int VK_TAB = 0x09;
@@ -38,9 +42,13 @@ public sealed class KeyboardHook : IDisposable
     private static readonly IntPtr MagicExtraInfo = new(0x4F544B57); // "OTKW"
 
     private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
 
     private readonly LowLevelKeyboardProc _proc;
+    private readonly LowLevelMouseProc _mouseProc;
     private IntPtr _hookId = IntPtr.Zero;
+    private IntPtr _mouseHookId = IntPtr.Zero;
+    private IntPtr _lastForegroundWindow = IntPtr.Zero;
 
     private bool _leftShiftDown;
     private bool _rightShiftDown;
@@ -51,11 +59,13 @@ public sealed class KeyboardHook : IDisposable
     public OpenKeyboardEngine? ActiveEngine { get; set; }
     public bool ShiftFollowsCapsLock { get; set; } = true;
     public bool CapsLockSwitchesToEnglish { get; set; }
+    public bool LegacyShiftInImportedXml { get; set; } = true;
     public Action<int>? OnHotkeyDigit { get; set; }
 
     public KeyboardHook()
     {
         _proc = HookCallback;
+        _mouseProc = MouseHookCallback;
     }
 
     public void Start()
@@ -63,9 +73,11 @@ public sealed class KeyboardHook : IDisposable
         if (_hookId != IntPtr.Zero) return;
         using var curProcess = Process.GetCurrentProcess();
         using var curModule = curProcess.MainModule!;
-        _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(curModule.ModuleName), 0);
+        var hMod = GetModuleHandle(curModule.ModuleName);
+        _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, hMod, 0);
         if (_hookId == IntPtr.Zero)
             throw new InvalidOperationException($"Failed to install keyboard hook (error {Marshal.GetLastWin32Error()}).");
+        _mouseHookId = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, hMod, 0);
     }
 
     public void Dispose()
@@ -75,6 +87,22 @@ public sealed class KeyboardHook : IDisposable
             UnhookWindowsHookEx(_hookId);
             _hookId = IntPtr.Zero;
         }
+        if (_mouseHookId != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_mouseHookId);
+            _mouseHookId = IntPtr.Zero;
+        }
+    }
+
+    private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0)
+        {
+            var msg = wParam.ToInt32();
+            if (msg is WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN)
+                ActiveEngine?.Reset();
+        }
+        return CallNextHookEx(_mouseHookId, nCode, wParam, lParam);
     }
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -112,22 +140,38 @@ public sealed class KeyboardHook : IDisposable
             if (engine is null || !isKeyDown || _ctrlDown || _altDown || _winDown)
                 return CallNextHookEx(_hookId, nCode, wParam, lParam);
 
-            // Reset buffer on navigation / commit keys
-            if (vk is VK_RETURN or VK_TAB or VK_ESCAPE or VK_HOME or VK_END or VK_PRIOR or VK_NEXT
+            // Reset buffer if user switched to a different window (Alt+Tab / taskbar / popup)
+            var fg = GetForegroundWindow();
+            if (fg != _lastForegroundWindow)
+            {
+                _lastForegroundWindow = fg;
+                engine.Reset();
+            }
+
+            // Reset buffer on navigation keys
+            if (vk is VK_TAB or VK_ESCAPE or VK_HOME or VK_END or VK_PRIOR or VK_NEXT
                 or VK_LEFT or VK_RIGHT or VK_UP or VK_DOWN or VK_DELETE)
             {
                 engine.Reset();
                 return CallNextHookEx(_hookId, nCode, wParam, lParam);
             }
 
-            if (vk == VK_SPACE)
+            // Check Space (0x20) & Enter (0x0D) against the Trie before resetting (fixes Phonetic / Tamil99 rules)
+            if (vk is VK_SPACE or VK_RETURN)
             {
-                engine.Reset();
+                var commitChar = vk == VK_SPACE ? ' ' : '\r';
+                var commitRes = engine.TryHandleCommitKey(commitChar, "Base");
+                if (commitRes is { } cr)
+                {
+                    SendBackspacesAndText(cr.DeleteCount, cr.InsertText);
+                    return CallNextHookEx(_hookId, nCode, wParam, lParam);
+                }
                 return CallNextHookEx(_hookId, nCode, wParam, lParam);
             }
 
             var capsOn = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
             var isEnglish = engine.ParsedKeymap.Info.Language.Equals("English", StringComparison.OrdinalIgnoreCase);
+            var useLegacyShift = LegacyShiftInImportedXml && !engine.ParsedKeymap.Info.IsBuiltIn;
 
             // Sync modifier states in case a key-up was missed across UAC / lock screen
             var leftShift = _leftShiftDown || (GetAsyncKeyState(VK_LSHIFT) & 0x8000) != 0;
@@ -135,7 +179,10 @@ public sealed class KeyboardHook : IDisposable
 
             if (vk == VK_BACK)
             {
-                var backAction = KeyRouter.ResolveAction(leftShift, rightShift, capsOn, ShiftFollowsCapsLock, CapsLockSwitchesToEnglish, isEnglish);
+                var backAction = KeyRouter.ResolveAction(
+                    leftShift, rightShift, capsOn,
+                    ShiftFollowsCapsLock, CapsLockSwitchesToEnglish,
+                    isEnglish, useLegacyShift);
                 var backLayer = backAction == KeyActionKind.CapsEnglish ? "CapsEnglish"
                     : backAction == KeyActionKind.SmallEnglish ? "SmallEnglish"
                     : "Base";
@@ -154,7 +201,7 @@ public sealed class KeyboardHook : IDisposable
             var action = KeyRouter.ResolveAction(
                 leftShift, rightShift, capsOn,
                 ShiftFollowsCapsLock, CapsLockSwitchesToEnglish,
-                isEnglish);
+                isEnglish, useLegacyShift);
 
             EngineResult res;
             switch (action)
@@ -162,6 +209,10 @@ public sealed class KeyboardHook : IDisposable
                 case KeyActionKind.ThirdKey:
                     var baseForThird = VkToBaseChar(vk, shifted: false) ?? mappedChar.Value;
                     res = engine.HandleThirdKey(baseForThird);
+                    break;
+                case KeyActionKind.RawShifted:
+                    var rawShifted = VkToBaseChar(vk, shifted: true) ?? mappedChar.Value;
+                    res = engine.HandleKeyPress(rawShifted, "Base");
                     break;
                 case KeyActionKind.CapsEnglish:
                     var upperCh = VkToBaseChar(vk, shifted: true) ?? char.ToUpperInvariant(mappedChar.Value);
@@ -339,6 +390,12 @@ public sealed class KeyboardHook : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

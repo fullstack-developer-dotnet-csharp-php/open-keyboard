@@ -142,4 +142,89 @@ public class EngineAndRouterTests
         Assert.Throws<ArgumentException>(() => OpenXmlParser.ValidateAndParse("<!DOCTYPE x><Table/>"u8.ToArray(), "xxe.xml"));
         Assert.Throws<ArgumentException>(() => OpenXmlParser.ValidateAndParse("<Root/>"u8.ToArray(), "bad.xml"));
     }
+
+    [Fact]
+    public void LegacyShiftPassthroughAndCommitKeysWork()
+    {
+        // Legacy mode routes both Left and Right Shift directly to RawShifted
+        Assert.Equal(KeyActionKind.RawShifted, KeyRouter.ResolveAction(true, false, false, true, false, false, legacyShiftPassthrough: true));
+        Assert.Equal(KeyActionKind.RawShifted, KeyRouter.ResolveAction(false, true, true, true, false, false, legacyShiftPassthrough: true));
+        Assert.Equal(KeyActionKind.Base, KeyRouter.ResolveAction(false, false, false, true, false, false, legacyShiftPassthrough: true));
+
+        // Simulate Phonetic/OldTypewriter/Tamil99 multi-key Shift + Space/Enter commit rules
+        const string legacyXml = """
+            <?xml version="1.0" ?>
+            <Table>
+              <Header>
+                <Language>Tamil</Language>
+                <Encoding>Unicode</Encoding>
+                <Keyboard>LegacyTest</Keyboard>
+              </Header>
+              <Data>
+                <Map><Character>0BB8</Character><Keys>51</Keys></Map>
+                <Map><Character>0BB80BBE</Character><Keys>5161</Keys></Map>
+                <Map><Character>0B950BCD</Character><Keys>6B</Keys></Map>
+                <Map><Character>0B950BCD0BCD</Character><Keys>6B20</Keys></Map>
+                <Map><Character>0B95</Character><Keys>6B0D</Keys></Map>
+                <Map><Character>003B</Character><Keys>3B</Keys></Map>
+                <Map><Character>0B950BC1</Character><Keys>3B48</Keys></Map>
+              </Data>
+            </Table>
+            """;
+
+        var engine = new OpenKeyboardEngine(OpenXmlParser.Parse(legacyXml, "legacy.xml", isBuiltIn: false));
+
+        // Q -> ஸ, then a -> ஸா
+        Assert.Equal("ஸ", engine.HandleKeyPress('Q').InsertText);
+        var qa = engine.HandleKeyPress('a');
+        Assert.Equal(1, qa.DeleteCount);
+        Assert.Equal("ஸா", qa.InsertText);
+
+        // ; -> ';', then H -> கு
+        engine.Reset();
+        Assert.Equal(";", engine.HandleKeyPress(';').InsertText);
+        var semiH = engine.HandleKeyPress('H');
+        Assert.Equal(1, semiH.DeleteCount);
+        Assert.Equal("கு", semiH.InsertText);
+
+        // Space commit rule: k + ' ' -> க்்
+        engine.Reset();
+        Assert.Equal("க்", engine.HandleKeyPress('k').InsertText);
+        var sp = engine.TryHandleCommitKey(' ');
+        Assert.NotNull(sp);
+        Assert.Equal(2, sp!.Value.DeleteCount);
+        Assert.Equal("க்்", sp.Value.InsertText);
+
+        // Enter commit rule: k + '\r' -> க
+        engine.Reset();
+        Assert.Equal("க்", engine.HandleKeyPress('k').InsertText);
+        var ent = engine.TryHandleCommitKey('\r');
+        Assert.NotNull(ent);
+        Assert.Equal(2, ent!.Value.DeleteCount);
+        Assert.Equal("க", ent.Value.InsertText);
+    }
+
+    [Fact]
+    public void BackspaceAsUndoToggleChangesBehavior()
+    {
+        var engine = LoadEngine("Tamil 26DT.xml");
+
+        // Undo ON (default): s -> க, sg -> க், Backspace -> deletes க் (2) and restores க
+        engine.BackspaceAsUndo = true;
+        Assert.Equal("க", engine.HandleKeyPress('s').InsertText);
+        Assert.Equal("க்", engine.HandleKeyPress('g').InsertText);
+        var undoRes = engine.HandleBackspace();
+        Assert.Equal(2, undoRes.DeleteCount);
+        Assert.Equal("க", undoRes.InsertText);
+
+        // Undo OFF: raw single delete & reset buffer
+        engine.Reset();
+        engine.BackspaceAsUndo = false;
+        Assert.Equal("க", engine.HandleKeyPress('s').InsertText);
+        Assert.Equal("க்", engine.HandleKeyPress('g').InsertText);
+        var rawRes = engine.HandleBackspace();
+        Assert.Equal(1, rawRes.DeleteCount);
+        Assert.Equal("", rawRes.InsertText);
+        Assert.Equal("", rawRes.CurrentBuffer);
+    }
 }

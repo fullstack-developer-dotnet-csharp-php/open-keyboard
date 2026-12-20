@@ -178,11 +178,33 @@ public sealed class OpenKeyboardEngine
         }
     }
 
+    public bool BackspaceAsUndo { get; set; } = true;
+
+    public EngineResult? TryHandleCommitKey(char commitChar, string layer = "Base")
+    {
+        lock (_lock)
+        {
+            if (_buffer.Length == 0) return null;
+            var root = GetRootForLayer(layer);
+            var candidate = _buffer.ToString() + commitChar;
+            var match = GetExactMatch(root, candidate);
+            if (match is null)
+            {
+                Reset();
+                return null;
+            }
+            var deleteCount = _lastOutput.Length;
+            Reset();
+            return new EngineResult(deleteCount, match, "");
+        }
+    }
+
     public EngineResult HandleBackspace(string layer = "Base")
     {
         lock (_lock)
         {
-            if (layer.Equals("CapsEnglish", StringComparison.OrdinalIgnoreCase) ||
+            if (!BackspaceAsUndo ||
+                layer.Equals("CapsEnglish", StringComparison.OrdinalIgnoreCase) ||
                 layer.Equals("SmallEnglish", StringComparison.OrdinalIgnoreCase))
             {
                 Reset();

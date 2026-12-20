@@ -6,6 +6,7 @@ public enum KeyActionKind
     SmallEnglish,
     CapsEnglish,
     ThirdKey,
+    RawShifted, // Pass actual Shift+key char straight into the Trie (for legacy multi-key XMLs)
 }
 
 public static class KeyRouter
@@ -19,12 +20,22 @@ public static class KeyRouter
         bool capsLockOn,
         bool shiftFollowsCapsLock,
         bool capsLockSwitchesToEnglish,
-        bool isEnglishLayout)
+        bool isEnglishLayout,
+        bool legacyShiftPassthrough = false)
     {
         if (isEnglishLayout)
         {
             var upper = capsLockOn ^ (leftShiftDown || rightShiftDown);
             return upper ? KeyActionKind.CapsEnglish : KeyActionKind.SmallEnglish;
+        }
+
+        // For imported desktop XMLs (Phonetic, OldTypewriter, Bamini, Tamil99, etc.),
+        // Shift+key is part of multi-key XML rules (e.g. Ga, Ja, ;H, Qa, Q;).
+        if (legacyShiftPassthrough)
+        {
+            if (leftShiftDown || rightShiftDown)
+                return KeyActionKind.RawShifted;
+            return KeyActionKind.Base;
         }
 
         // Right Shift always accesses the ThirdKey (Sanskrit / Grantha) layer
