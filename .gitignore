@@ -29,3 +29,11 @@ keystore.properties
 *service-account*.json
 *play-key*.json
 
+# Windows .NET build outputs
+windows/bin/
+windows/obj/
+windows/publish/
+windows/tests/**/bin/
+windows/tests/**/obj/
+*.pdb
+

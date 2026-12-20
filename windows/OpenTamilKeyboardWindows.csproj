@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>OpenTamilKeyboard</AssemblyName>
+    <RootNamespace>OpenTamilKeyboardWindows</RootNamespace>
+    <Version>1.0.0</Version>
+    <Authors>Open Tamil Keyboard</Authors>
+    <Description>Offline Tamil &amp; English desktop keyboard supporting CapsLock vs Shift and Left Shift vs Right Shift</Description>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests\**" />
+    <None Remove="tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\keymaps\English.xml" LogicalName="keymaps.English.xml" />
+    <EmbeddedResource Include="..\keymaps\Simple.xml" LogicalName="keymaps.Simple.xml" />
+    <EmbeddedResource Include="..\keymaps\SimpleDT.xml" LogicalName="keymaps.SimpleDT.xml" />
+    <EmbeddedResource Include="..\keymaps\Tamil 26.xml" LogicalName="keymaps.Tamil 26.xml" />
+    <EmbeddedResource Include="..\keymaps\Tamil 26DT.xml" LogicalName="keymaps.Tamil 26DT.xml" />
+    <EmbeddedResource Include="..\keymaps\Tamil 99.xml" LogicalName="keymaps.Tamil 99.xml" />
+  </ItemGroup>
+
+</Project>
