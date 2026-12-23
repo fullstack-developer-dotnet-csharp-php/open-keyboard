@@ -324,7 +324,8 @@ class OpenKeyboardEngineTest {
         assertEquals("ஏ", engine.handleKeyPress('l').insertText)
         engine.reset()
         assertEquals("ஐ", engine.handleKeyPress('y').insertText)
-        assertEquals("ஐஃ", engine.handleKeyPress('g').insertText)
+        assertEquals("ஜ", engine.handleKeyPress('g').insertText)
+        assertEquals("ஜ்", engine.handleKeyPress('g').insertText)
         engine.reset()
         assertEquals("ஒ", engine.handleKeyPress('n').insertText)
         assertEquals("ஒஃ", engine.handleKeyPress('g').insertText)
@@ -332,10 +333,10 @@ class OpenKeyboardEngineTest {
         assertEquals("ஒ", engine.handleKeyPress('n').insertText)
         assertEquals("ஓ", engine.handleKeyPress('n').insertText)
 
-        // Double-dot Sanskrit/Grantha (qgg..igg) in Tamil 26DT
+        // Double-dot Sanskrit/Grantha (qgg..igg; yg -> ஜ, ygg -> ஜ்) in Tamil 26DT
         for ((seq, exp) in listOf(
             "qgg" to "ஸ்ரீ", "wgg" to "க்ஷ", "egg" to "ஹ", "rgg" to "ஷ",
-            "tgg" to "ஸ", "ygg" to "ஜ", "ugg" to "ஶ", "igg" to "ௐ"
+            "tgg" to "ஸ", "yg" to "ஜ", "ygg" to "ஜ்", "ugg" to "ஶ", "igg" to "ௐ"
         )) {
             engine.reset()
             var last = ""
@@ -345,6 +346,15 @@ class OpenKeyboardEngineTest {
         engine.reset()
         for (ch in "wgg") engine.handleKeyPress(ch)
         assertEquals("க்ஷ்", engine.handleKeyPress('g').insertText)
+        // Consonant + mg -> consonant + ஃ (amg -> தஃ, rmg -> பஃ)
+        engine.reset()
+        assertEquals("த", engine.handleKeyPress('a').insertText)
+        assertEquals("தௌ", engine.handleKeyPress('m').insertText)
+        assertEquals("தஃ", engine.handleKeyPress('g').insertText)
+        engine.reset()
+        assertEquals("ப", engine.handleKeyPress('r').insertText)
+        assertEquals("பௌ", engine.handleKeyPress('m').insertText)
+        assertEquals("பஃ", engine.handleKeyPress('g').insertText)
 
         // Consonant + vowel lengthening with 'g' (sjg->கீ, skg->கூ, slg->கே, sng->கோ)
         engine.reset()
@@ -767,7 +777,7 @@ class OpenKeyboardEngineTest {
         assertEquals("ன்", outDtTu)
         assertEquals("tg", bufDtTu)
 
-        // Tamil 26DT: invisible dead key 'g' after vowel 'y' (ஐ) cancelled by Backspace -> keeps ஐ intact
+        // Tamil 26DT: yg -> ஜ, Backspace reverts back to ஐ cleanly
         engine26dt.reset()
         val (outDtDead, bufDtDead) = simulateTyping(engine26dt, "yg<")
         assertEquals("ஐ", outDtDead)

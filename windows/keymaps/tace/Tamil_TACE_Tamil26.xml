@@ -556,5 +556,29 @@
 <Map><Display>002C</Display><Character>002C</Character><Keys>2C</Keys></Map>
 <Map><Display>002E</Display><Character>002E</Character><Keys>2E</Keys></Map>
 <Map><Display>002F</Display><Character>002F</Character><Keys>2F</Keys></Map>
+    <Map><Display>E211E20D</Display><Character>E211E20D</Character><Keys>736D67</Keys></Map>
+    <Map><Display>E221E20D</Display><Character>E221E20D</Character><Keys>716D67</Keys></Map>
+    <Map><Display>E231E20D</Display><Character>E231E20D</Character><Keys>656D67</Keys></Map>
+    <Map><Display>E241E20D</Display><Character>E241E20D</Character><Keys>706D67</Keys></Map>
+    <Map><Display>E251E20D</Display><Character>E251E20D</Character><Keys>756D67</Keys></Map>
+    <Map><Display>E261E20D</Display><Character>E261E20D</Character><Keys>786D67</Keys></Map>
+    <Map><Display>E271E20D</Display><Character>E271E20D</Character><Keys>616D67</Keys></Map>
+    <Map><Display>E281E20D</Display><Character>E281E20D</Character><Keys>696D67</Keys></Map>
+    <Map><Display>E291E20D</Display><Character>E291E20D</Character><Keys>726D67</Keys></Map>
+    <Map><Display>E2A1E20D</Display><Character>E2A1E20D</Character><Keys>666D67</Keys></Map>
+    <Map><Display>E2B1E20D</Display><Character>E2B1E20D</Character><Keys>776D67</Keys></Map>
+    <Map><Display>E2C1E20D</Display><Character>E2C1E20D</Character><Keys>646D67</Keys></Map>
+    <Map><Display>E2D1E20D</Display><Character>E2D1E20D</Character><Keys>626D67</Keys></Map>
+    <Map><Display>E2E1E20D</Display><Character>E2E1E20D</Character><Keys>766D67</Keys></Map>
+    <Map><Display>E2F1E20D</Display><Character>E2F1E20D</Character><Keys>7A6D67</Keys></Map>
+    <Map><Display>E301E20D</Display><Character>E301E20D</Character><Keys>636D67</Keys></Map>
+    <Map><Display>E311E20D</Display><Character>E311E20D</Character><Keys>6F6D67</Keys></Map>
+    <Map><Display>E321E20D</Display><Character>E321E20D</Character><Keys>746D67</Keys></Map>
+    <Map><Display>E331E20D</Display><Character>E331E20D</Character><Keys>79676D67</Keys></Map>
+    <Map><Display>E361E20D</Display><Character>E361E20D</Character><Keys>74676D67</Keys></Map>
+    <Map><Display>E351E20D</Display><Character>E351E20D</Character><Keys>72676D67</Keys></Map>
+    <Map><Display>E371E20D</Display><Character>E371E20D</Character><Keys>65676D67</Keys></Map>
+    <Map><Display>E381E20D</Display><Character>E381E20D</Character><Keys>77676D67</Keys></Map>
+    <Map><Display>E341E20D</Display><Character>E341E20D</Character><Keys>75676D67</Keys></Map>
 </Data>
 </Table>

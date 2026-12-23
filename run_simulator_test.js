@@ -521,14 +521,14 @@ async function typeKeySequence(page, keys) {
   console.log('Tamil 26DT: typed hh ->', dtOut, '(expected ஆ)');
   if (dtOut !== 'ஆ') throw new Error(`Expected 'ஆ', got '${dtOut}'`);
 
-  for (const [k, exp] of [['j', 'இஃ'], ['k', 'உஃ'], ['l', 'எஃ'], ['y', 'ஐஃ'], ['n', 'ஒஃ']]) {
+  for (const [k, exp] of [['j', 'இஃ'], ['k', 'உஃ'], ['l', 'எஃ'], ['y', 'ஜ'], ['n', 'ஒஃ']]) {
     await page.click('#btnClear');
     await typeKeySequence(page, [k, 'g']);
     const out = await page.inputValue('#editor');
     if (out !== exp) throw new Error(`Tamil 26DT ${k}+g expected '${exp}', got '${out}'`);
   }
   console.log('✓ Verified Tamil 26DT uyir + g -> uyir + ஃ (hg/jg/kg/lg/yg/ng)!');
-  for (const [seq, exp] of [['qgg', 'ஸ்ரீ'], ['wgg', 'க்ஷ'], ['egg', 'ஹ'], ['rgg', 'ஷ'], ['tgg', 'ஸ'], ['ygg', 'ஜ'], ['ugg', 'ஶ'], ['igg', 'ௐ']]) {
+  for (const [seq, exp] of [['qgg', 'ஸ்ரீ'], ['wgg', 'க்ஷ'], ['egg', 'ஹ'], ['rgg', 'ஷ'], ['tgg', 'ஸ'], ['yg', 'ஜ'], ['ygg', 'ஜ்'], ['ugg', 'ஶ'], ['igg', 'ௐ']]) {
     await page.click('#btnClear');
     await typeKeySequence(page, seq.split(''));
     const out = await page.inputValue('#editor');

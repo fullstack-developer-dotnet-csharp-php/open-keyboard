@@ -65,6 +65,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             RightShiftTypesSanskrit = _settings.RightShiftTypesSanskrit,
             CapsLockSwitchesToEnglish = _settings.CapsLockSwitchesToEnglish,
             LegacyShiftInImportedXml = _settings.LegacyShiftInImportedXml,
+            ClearBrowserAutocomplete = _settings.ClearBrowserAutocomplete,
             OnHotkeyDigit = HandleHotkeyDigit,
         };
         _hook.Start();
@@ -333,6 +334,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             _hook.RightShiftTypesSanskrit = _settings.RightShiftTypesSanskrit;
             _hook.CapsLockSwitchesToEnglish = _settings.CapsLockSwitchesToEnglish;
             _hook.LegacyShiftInImportedXml = _settings.LegacyShiftInImportedXml;
+            _hook.ClearBrowserAutocomplete = _settings.ClearBrowserAutocomplete;
             if (_hook.ActiveEngine is not null)
                 _hook.ActiveEngine.BackspaceAsUndo = _settings.BackspaceAsUndo;
             RebuildMenu();

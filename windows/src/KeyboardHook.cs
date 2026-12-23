@@ -61,6 +61,7 @@ public sealed class KeyboardHook : IDisposable
     public bool RightShiftTypesSanskrit { get; set; } = false;
     public bool CapsLockSwitchesToEnglish { get; set; }
     public bool LegacyShiftInImportedXml { get; set; } = true;
+    public bool ClearBrowserAutocomplete { get; set; } = true;
     public Action<int>? OnHotkeyDigit { get; set; }
 
     public KeyboardHook()
@@ -292,11 +293,24 @@ public sealed class KeyboardHook : IDisposable
         };
     }
 
-    private static void SendBackspacesAndText(int deleteCount, string text)
+    private void SendBackspacesAndText(int deleteCount, string text)
     {
         if (deleteCount <= 0 && text.Length == 0) return;
 
-        var inputs = new List<INPUT>(deleteCount * 2 + text.Length * 2);
+        var clearSuggest = deleteCount > 0 && ClearBrowserAutocomplete && IsBrowserForegroundWindow();
+        var extra = clearSuggest ? 4 : 0; // VK_SPACE (down/up) + VK_BACK (down/up)
+        var inputs = new List<INPUT>(extra + deleteCount * 2 + text.Length * 2);
+
+        if (clearSuggest)
+        {
+            // Dismiss inline browser autocomplete selection (Chrome/Edge/Brave/Firefox)
+            // without closing dialogs (Escape) or eating characters after the cursor (Delete):
+            // Space replaces any highlighted suggestion suffix, then Backspace removes that Space.
+            inputs.Add(CreateKeyInput(VK_SPACE, keyUp: false));
+            inputs.Add(CreateKeyInput(VK_SPACE, keyUp: true));
+            inputs.Add(CreateKeyInput(VK_BACK, keyUp: false));
+            inputs.Add(CreateKeyInput(VK_BACK, keyUp: true));
+        }
 
         for (int i = 0; i < deleteCount; i++)
         {
@@ -312,6 +326,18 @@ public sealed class KeyboardHook : IDisposable
 
         var arr = inputs.ToArray();
         SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
+    }
+
+    private static bool IsBrowserForegroundWindow()
+    {
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero) return false;
+        var sb = new System.Text.StringBuilder(128);
+        if (GetClassName(fg, sb, sb.Capacity) <= 0) return false;
+        var cls = sb.ToString();
+        return cls.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal)
+            || cls.Equals("MozillaWindowClass", StringComparison.Ordinal)
+            || cls.Equals("ApplicationFrameWindow", StringComparison.Ordinal);
     }
 
     private static INPUT CreateKeyInput(ushort vk, bool keyUp) => new()
@@ -412,6 +438,9 @@ public sealed class KeyboardHook : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

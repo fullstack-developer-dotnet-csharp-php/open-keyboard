@@ -65,7 +65,7 @@ public sealed class TypingGuideForm : Form
                     ("இ", "Tamil 26DT:  jg → இஃ    jj → ஈ      |      SimpleDT:  xl → இஃ    xx → ஈ"),
                     ("உ", "Tamil 26DT:  kg → உஃ    kk → ஊ      |      SimpleDT:  cl → உஃ    cc → ஊ"),
                     ("எ", "Tamil 26DT:  lg → எஃ    ll → ஏ      |      SimpleDT:  vl → எஃ    vv → ஏ"),
-                    ("ஐ", "Tamil 26DT:  yg → ஐஃ                |      SimpleDT:  bl → ஐஃ"),
+                    ("ஐ", "Tamil 26DT:  yg → ஜ (ygg → ஜ்)   |      SimpleDT:  bl → ஐஃ"),
                     ("ஒ", "Tamil 26DT:  ng → ஒஃ    nn → ஓ      |      SimpleDT:  nl → ஒஃ    nn → ஓ"),
                     ("ஔ / ஃ", "Tamil 26DT:  mg → ஃ                 |      SimpleDT:  ml → ஃ"),
                 ], 575),

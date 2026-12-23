@@ -26,6 +26,7 @@ public sealed class SettingsForm : Form
     private readonly CheckBox _chkRightShiftSanskrit;
     private readonly CheckBox _chkCapsEnglish;
     private readonly CheckBox _chkBackspaceUndo;
+    private readonly CheckBox _chkClearAutocomplete;
     private readonly CheckBox _chkLegacyShift;
     private readonly CheckBox _chkFontHints;
     private readonly CheckBox _chkStartWithWindows;
@@ -67,7 +68,7 @@ public sealed class SettingsForm : Form
         // Brand Header
         var header = UiTheme.BuildBrandHeader(
             "Open Tamil Keyboard",
-            "Kavin Tech Services  •  Windows 10 & 11  •  v1.3.0",
+            "Kavin Tech Services  •  Windows 10 & 11  •  v1.3.1",
             $"Active: {activeName}");
 
         // Tab Control
@@ -323,6 +324,7 @@ public sealed class SettingsForm : Form
         (_chkRightShiftSanskrit, y) = AddOptionRow(behaviorCard, y, "Right Shift types Sanskrit / Grantha (optional)", "Off (default): Right Shift = English small (a–z). Use dot sequences for Sanskrit/Grantha.", _settings.RightShiftTypesSanskrit, addDivider: true);
         (_chkCapsEnglish, y) = AddOptionRow(behaviorCard, y, "CapsLock ON alone types English CAPS", "Optional: turn CapsLock ON to type full uppercase English words without holding Shift.", _settings.CapsLockSwitchesToEnglish, addDivider: true);
         (_chkBackspaceUndo, y) = AddOptionRow(behaviorCard, y, "Backspace as step-by-step composition undo", "Reverts the last Tamil vowel/pulli step before deleting the previous letter.", _settings.BackspaceAsUndo, addDivider: true);
+        (_chkClearAutocomplete, y) = AddOptionRow(behaviorCard, y, "Fix browser address-bar / autosuggest typing", "Clears inline autocomplete before replacing letters in Chrome, Edge, Firefox & Brave.", _settings.ClearBrowserAutocomplete, addDivider: true);
         (_chkLegacyShift, y) = AddOptionRow(behaviorCard, y, "Pass Shift straight into imported XML layouts", "Required for multi-key Shift rules in Phonetic, Bamini, OldTypewriter & Tamil99 XMLs.", _settings.LegacyShiftInImportedXml, addDivider: true);
         (_chkFontHints, y) = AddOptionRow(behaviorCard, y, "Show font hint for non-Unicode encodings", "Displays a brief reminder when activating TACE-16, Bamini, TSCII, TAB, or Vanavil.", _settings.ShowFontHints, addDivider: true);
         (_chkStartWithWindows, y) = AddOptionRow(behaviorCard, y, "Start automatically when Windows starts", "Opt-in only (unchecked by default in the installer). Keymap still starts OFF.", SettingsStore.IsStartWithWindowsEnabled(), addDivider: false);
@@ -333,7 +335,7 @@ public sealed class SettingsForm : Form
         var aboutCard = MakeCard("About Kavin Tech Services", 700);
         var lblAbout = new Label
         {
-            Text = "Open Tamil Keyboard for Windows (v1.3.0) — Free, offline Tamil & English desktop typing app.\n" +
+            Text = "Open Tamil Keyboard for Windows (v1.3.1) — Free, offline Tamil & English desktop typing app.\n" +
                    "Proprietor & CTO: Siva Subramaniyam  •  Zero ads  •  Zero telemetry  •  Zero license checks",
             ForeColor = UiTheme.Muted,
             Font = new Font("Segoe UI", 9f),
@@ -546,6 +548,7 @@ public sealed class SettingsForm : Form
         _settings.ShiftModeVersion = 2;
         _settings.CapsLockSwitchesToEnglish = _chkCapsEnglish.Checked;
         _settings.BackspaceAsUndo = _chkBackspaceUndo.Checked;
+        _settings.ClearBrowserAutocomplete = _chkClearAutocomplete.Checked;
         _settings.LegacyShiftInImportedXml = _chkLegacyShift.Checked;
         _settings.ShowFontHints = _chkFontHints.Checked;
         SettingsStore.SetStartWithWindows(_chkStartWithWindows.Checked);

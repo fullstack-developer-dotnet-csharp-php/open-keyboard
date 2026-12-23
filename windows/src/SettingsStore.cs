@@ -14,6 +14,7 @@ public sealed class AppSettings
     public bool CapsLockSwitchesToEnglish { get; set; }
     public bool BackspaceAsUndo { get; set; } = true;
     public bool LegacyShiftInImportedXml { get; set; } = true;
+    public bool ClearBrowserAutocomplete { get; set; } = true;
     public bool ShowFontHints { get; set; } = true;
     public List<string>? DisabledKeymaps { get; set; } = [];
     public Dictionary<int, string>? Hotkeys { get; set; } = new()

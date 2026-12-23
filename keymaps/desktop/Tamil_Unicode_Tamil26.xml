@@ -556,5 +556,29 @@
 <Map><Display>002C</Display><Character>002C</Character><Keys>2C</Keys></Map>
 <Map><Display>002E</Display><Character>002E</Character><Keys>2E</Keys></Map>
 <Map><Display>002F</Display><Character>002F</Character><Keys>2F</Keys></Map>
+    <Map><Display>0B950B83</Display><Character>0B950B83</Character><Keys>736D67</Keys></Map>
+    <Map><Display>0B990B83</Display><Character>0B990B83</Character><Keys>716D67</Keys></Map>
+    <Map><Display>0B9A0B83</Display><Character>0B9A0B83</Character><Keys>656D67</Keys></Map>
+    <Map><Display>0B9E0B83</Display><Character>0B9E0B83</Character><Keys>706D67</Keys></Map>
+    <Map><Display>0B9F0B83</Display><Character>0B9F0B83</Character><Keys>756D67</Keys></Map>
+    <Map><Display>0BA30B83</Display><Character>0BA30B83</Character><Keys>786D67</Keys></Map>
+    <Map><Display>0BA40B83</Display><Character>0BA40B83</Character><Keys>616D67</Keys></Map>
+    <Map><Display>0BA80B83</Display><Character>0BA80B83</Character><Keys>696D67</Keys></Map>
+    <Map><Display>0BAA0B83</Display><Character>0BAA0B83</Character><Keys>726D67</Keys></Map>
+    <Map><Display>0BAE0B83</Display><Character>0BAE0B83</Character><Keys>666D67</Keys></Map>
+    <Map><Display>0BAF0B83</Display><Character>0BAF0B83</Character><Keys>776D67</Keys></Map>
+    <Map><Display>0BB00B83</Display><Character>0BB00B83</Character><Keys>646D67</Keys></Map>
+    <Map><Display>0BB20B83</Display><Character>0BB20B83</Character><Keys>626D67</Keys></Map>
+    <Map><Display>0BB50B83</Display><Character>0BB50B83</Character><Keys>766D67</Keys></Map>
+    <Map><Display>0BB40B83</Display><Character>0BB40B83</Character><Keys>7A6D67</Keys></Map>
+    <Map><Display>0BB30B83</Display><Character>0BB30B83</Character><Keys>636D67</Keys></Map>
+    <Map><Display>0BB10B83</Display><Character>0BB10B83</Character><Keys>6F6D67</Keys></Map>
+    <Map><Display>0BA90B83</Display><Character>0BA90B83</Character><Keys>746D67</Keys></Map>
+    <Map><Display>0B9C0B83</Display><Character>0B9C0B83</Character><Keys>79676D67</Keys></Map>
+    <Map><Display>0BB80B83</Display><Character>0BB80B83</Character><Keys>74676D67</Keys></Map>
+    <Map><Display>0BB70B83</Display><Character>0BB70B83</Character><Keys>72676D67</Keys></Map>
+    <Map><Display>0BB90B83</Display><Character>0BB90B83</Character><Keys>65676D67</Keys></Map>
+    <Map><Display>0B950BCD0BB70B83</Display><Character>0B950BCD0BB70B83</Character><Keys>77676D67</Keys></Map>
+    <Map><Display>0BB60B83</Display><Character>0BB60B83</Character><Keys>75676D67</Keys></Map>
 </Data>
 </Table>

@@ -100,12 +100,25 @@ public class EngineAndRouterTests
 
         engine.Reset();
         Assert.Equal("ஐ", engine.HandleKeyPress('y').InsertText);
-        Assert.Equal("ஐஃ", engine.HandleKeyPress('g').InsertText);
+        Assert.Equal("ஜ", engine.HandleKeyPress('g').InsertText);
+        Assert.Equal("ஜ்", engine.HandleKeyPress('g').InsertText);
+        engine.Reset();
+        Assert.Equal("ஐ", engine.HandleKeyPress('y').InsertText);
+        Assert.Equal("ஜ", engine.HandleKeyPress('g').InsertText);
+        Assert.Equal("ஜா", engine.HandleKeyPress('h').InsertText);
 
-        // Standalone aytham on mg
+        // Standalone aytham on mg + aytham after consonant (e.g. amg -> தஃ, rmg -> பஃ)
         engine.Reset();
         Assert.Equal("ஔ", engine.HandleKeyPress('m').InsertText);
         Assert.Equal("ஃ", engine.HandleKeyPress('g').InsertText);
+        engine.Reset();
+        Assert.Equal("த", engine.HandleKeyPress('a').InsertText);
+        Assert.Equal("தௌ", engine.HandleKeyPress('m').InsertText);
+        Assert.Equal("தஃ", engine.HandleKeyPress('g').InsertText);
+        engine.Reset();
+        Assert.Equal("ப", engine.HandleKeyPress('r').InsertText);
+        Assert.Equal("பௌ", engine.HandleKeyPress('m').InsertText);
+        Assert.Equal("பஃ", engine.HandleKeyPress('g').InsertText);
 
         // Right Shift Sanskrit chaining: RShift+y -> ஜ, then g -> ஜ், then h -> ஜா
         engine.Reset();
@@ -116,11 +129,11 @@ public class EngineAndRouterTests
         Assert.Equal("ஜ", engine.HandleThirdKey('y').InsertText);
         Assert.Equal("ஜா", engine.HandleKeyPress('h').InsertText);
 
-        // Double-dot Sanskrit/Grantha (qgg..igg) works alongside Right Shift & long-press
+        // Double-dot Sanskrit/Grantha (qgg..igg; yg -> ஜ, ygg -> ஜ் in Tamil 26DT)
         foreach (var (prefix, expected) in new[]
         {
             ("qgg", "ஸ்ரீ"), ("wgg", "க்ஷ"), ("egg", "ஹ"), ("rgg", "ஷ"),
-            ("tgg", "ஸ"), ("ygg", "ஜ"), ("ugg", "ஶ"), ("igg", "ௐ")
+            ("tgg", "ஸ"), ("yg", "ஜ"), ("ygg", "ஜ்"), ("ugg", "ஶ"), ("igg", "ௐ")
         })
         {
             engine.Reset();
@@ -132,7 +145,7 @@ public class EngineAndRouterTests
         foreach (var ch in "wgg") engine.HandleKeyPress(ch);
         Assert.Equal("க்ஷ்", engine.HandleKeyPress('g').InsertText);
         engine.Reset();
-        foreach (var ch in "ygg") engine.HandleKeyPress(ch);
+        foreach (var ch in "yg") engine.HandleKeyPress(ch);
         Assert.Equal("ஜா", engine.HandleKeyPress('h').InsertText);
 
         // No auto-doubling in DT mode
@@ -179,6 +192,15 @@ public class EngineAndRouterTests
         Assert.Equal("ௐ", engine.HandleThirdKey('i').InsertText);
         engine.Reset();
         Assert.Equal("ஃ", engine.HandleThirdKey('m').InsertText);
+        // Consonant + ml -> consonant + ஃ
+        engine.Reset();
+        Assert.Equal("த", engine.HandleKeyPress('u').InsertText);
+        Assert.Equal("தௌ", engine.HandleKeyPress('m').InsertText);
+        Assert.Equal("தஃ", engine.HandleKeyPress('l').InsertText);
+        engine.Reset();
+        Assert.Equal("க", engine.HandleKeyPress('q').InsertText);
+        Assert.Equal("கௌ", engine.HandleKeyPress('m').InsertText);
+        Assert.Equal("கஃ", engine.HandleKeyPress('l').InsertText);
 
         // Double-dot Sanskrit/Grantha (qll..ill) works alongside Right Shift & long-press
         foreach (var (prefix, expected) in new[]
@@ -316,10 +338,10 @@ public class EngineAndRouterTests
     }
 
     [Theory]
-    [InlineData("Tamil_TACE_Simple.xml", "Simple", 871)]
-    [InlineData("Tamil_TACE_SimpleDT.xml", "SimpleDT", 524)]
-    [InlineData("Tamil_TACE_Tamil26.xml", "Tamil26", 547)]
-    [InlineData("Tamil_TACE_Tamil26DT.xml", "Tamil26DT", 524)]
+    [InlineData("Tamil_TACE_Simple.xml", "Simple", 913)]
+    [InlineData("Tamil_TACE_SimpleDT.xml", "SimpleDT", 548)]
+    [InlineData("Tamil_TACE_Tamil26.xml", "Tamil26", 571)]
+    [InlineData("Tamil_TACE_Tamil26DT.xml", "Tamil26DT", 547)]
     public void AllFourTaceLayoutsParseAndOutputTace16(string filename, string expectedKb, int expectedRules)
     {
         var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "keymaps", "tace", filename));

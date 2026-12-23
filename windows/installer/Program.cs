@@ -11,7 +11,7 @@ namespace OpenTamilKeyboardSetup;
 internal static class Program
 {
     private const string AppName = "Open Tamil Keyboard";
-    private const string AppVersion = "1.3.0";
+    private const string AppVersion = "1.3.1";
     private const string ExeName = "OpenTamilKeyboard.exe";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "OpenTamilKeyboard";
