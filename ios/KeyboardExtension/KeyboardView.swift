@@ -146,6 +146,49 @@ private extension Color {
     }
 }
 
+private struct KeyPressGestureModifier: ViewModifier {
+    let onTap: () -> Void
+    let onLongPress: () -> Void
+
+    @State private var isPressed = false
+    @State private var longPressFired = false
+    @State private var longPressTimer: Timer? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isPressed ? 0.65 : 1.0)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        if !isPressed {
+                            isPressed = true
+                            longPressFired = false
+                            longPressTimer?.invalidate()
+                            longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
+                                DispatchQueue.main.async {
+                                    if isPressed && !longPressFired {
+                                        longPressFired = true
+                                        onLongPress()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .onEnded { _ in
+                        longPressTimer?.invalidate()
+                        longPressTimer = nil
+                        let shouldTap = !longPressFired
+                        isPressed = false
+                        longPressFired = false
+                        if shouldTap {
+                            onTap()
+                        }
+                    }
+            )
+    }
+}
+
 public struct KeyboardExtensionView: View {
     public weak var delegate: KeyboardDelegate?
     @ObservedObject public var state: KeyboardViewState
@@ -575,16 +618,10 @@ public struct KeyboardExtensionView: View {
                 .minimumScaleFactor(0.6)
                 .offset(y: (hasXmlMapping || thirdText != nil) ? 3.5 : 0)
         }
-        .contentShape(Rectangle())
-        .gesture(
-            LongPressGesture(minimumDuration: 0.4)
-                .onEnded { _ in
-                    triggerLongPress(rawCode: rawCode)
-                }
-                .exclusively(before: TapGesture().onEnded {
-                    triggerNormalTap(code: code)
-                })
-        )
+        .modifier(KeyPressGestureModifier(
+            onTap: { triggerNormalTap(code: code) },
+            onLongPress: { triggerLongPress(rawCode: rawCode) }
+        ))
     }
 
     private func triggerNormalTap(code: String) {
@@ -652,20 +689,16 @@ public struct KeyboardExtensionView: View {
                 .font(.system(size: isActive ? 16 : 14, weight: .bold))
                 .foregroundColor(isActive ? enterTextColor : secondaryTextColor)
         }
-        .contentShape(Rectangle())
-        .gesture(
-            LongPressGesture(minimumDuration: 0.4)
-                .onEnded { _ in
-                    if state.isEnglishLayout && !state.isEmoji && !state.isSymbols {
-                        state.isCapsLock = true
-                        state.shiftMode = .capsEnglish
-                        delegate?.shiftStateDidChange()
-                    }
+        .modifier(KeyPressGestureModifier(
+            onTap: { handleShiftTap() },
+            onLongPress: {
+                if state.isEnglishLayout && !state.isEmoji && !state.isSymbols {
+                    state.isCapsLock = true
+                    state.shiftMode = .capsEnglish
+                    delegate?.shiftStateDidChange()
                 }
-                .exclusively(before: TapGesture().onEnded {
-                    handleShiftTap()
-                })
-        )
+            }
+        ))
     }
 
     private func handleShiftTap() {

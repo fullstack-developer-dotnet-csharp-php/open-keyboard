@@ -15,6 +15,7 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        inputView?.allowsSelfSizing = true
         loadActiveEngine()
         setupKeyboardView()
         observeStateLayoutChanges()
@@ -57,6 +58,7 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         let bounds = view.window?.screen.bounds ?? UIScreen.main.bounds
         viewState.updateResponsiveMetrics(for: bounds.size, isPad: isPad)
         heightConstraint?.constant = viewState.preferredTotalHeight
+        preferredContentSize = CGSize(width: 0, height: viewState.preferredTotalHeight)
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -217,6 +219,8 @@ class KeyboardViewController: UIInputViewController, KeyboardDelegate {
         viewState.updateResponsiveMetrics(for: bounds.size, isPad: isPad)
         let hConstraint = host.view.heightAnchor.constraint(equalToConstant: viewState.preferredTotalHeight)
         heightConstraint = hConstraint
+        inputView?.allowsSelfSizing = true
+        preferredContentSize = CGSize(width: 0, height: viewState.preferredTotalHeight)
 
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
