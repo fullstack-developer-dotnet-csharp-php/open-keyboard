@@ -37,6 +37,7 @@
 		E1000006 /* Tamil 99.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000006 /* Tamil 99.xml */; };
 		E1000007 /* english_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000007 /* english_words.txt */; };
 		E1000008 /* tamil_words.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1000008 /* tamil_words.txt */; };
+		E1000009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1000009 /* Assets.xcassets */; };
 
 		E2000001 /* English.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000001 /* English.xml */; };
 		E2000002 /* Simple.xml in Resources */ = {isa = PBXBuildFile; fileRef = F1000002 /* Simple.xml */; };
@@ -98,6 +99,7 @@
 		B1000006 /* KeymapModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeymapModels.swift; sourceTree = "<group>"; };
 		B1000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B1000008 /* SuggestionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionManager.swift; sourceTree = "<group>"; };
+		B1000009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 
 		B2000001 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		B2000002 /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
@@ -138,6 +140,7 @@
 				B1000002 /* ContentView.swift */,
 				B1000003 /* KeymapStore.swift */,
 				B1000007 /* Info.plist */,
+				B1000009 /* Assets.xcassets */,
 			);
 			path = KeyboardHostApp;
 			sourceTree = "<group>";
@@ -312,6 +315,7 @@
 				E1000006 /* Tamil 99.xml in Resources */,
 				E1000007 /* english_words.txt in Resources */,
 				E1000008 /* tamil_words.txt in Resources */,
+				E1000009 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
