@@ -71,19 +71,25 @@ final class OpenKeyboardEngineTests: XCTestCase {
         _ = engine.handleKeyPress("m")
         XCTAssertEqual(engine.handleKeyPress("g").insertText, "பஃ")
 
-        // Dotless Sanskrit long-press + 'g' adds dot + Backspace cleanup
+        // Dotless Sanskrit 'yg' / long-press + 'g' adds dot + Backspace cleanup
         let longY = try XCTUnwrap(engine.getLongPressChar("y"))
         XCTAssertEqual(longY, "ஜ")
         let seqY = try XCTUnwrap(engine.findKeySequenceForOutput(longY))
-        XCTAssertEqual(seqY, "\u{00B7}y")
+        XCTAssertEqual(seqY, "yg")
         engine.setBufferAndOutput(seqY, output: longY)
         XCTAssertEqual(engine.handleKeyPress("g").insertText, "ஜ்")
 
         engine.setBufferAndOutput(seqY, output: longY)
         let bs = engine.handleBackspace()
         XCTAssertEqual(bs.deleteCount, 1)
-        XCTAssertEqual(bs.insertText, "")
-        XCTAssertEqual(bs.currentBuffer, "")
+        XCTAssertEqual(bs.insertText, "ஐ")
+        XCTAssertEqual(bs.currentBuffer, "y")
+
+        engine.setBufferAndOutput("\u{00B7}y", output: longY)
+        let bsLong = engine.handleBackspace()
+        XCTAssertEqual(bsLong.deleteCount, 1)
+        XCTAssertEqual(bsLong.insertText, "")
+        XCTAssertEqual(bsLong.currentBuffer, "")
     }
 
     func testTamil99RowOverridesAndOfficialRules() throws {
