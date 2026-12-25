@@ -1,0 +1,89 @@
+name: Windows MSIX Package (Microsoft Store)
+
+on:
+  workflow_dispatch:
+    inputs:
+      identity_name:
+        description: "Partner Center Package/Identity/Name"
+        required: false
+        default: ""
+      publisher:
+        description: "Partner Center Package/Identity/Publisher (CN=...)"
+        required: false
+        default: ""
+      publisher_display_name:
+        description: "Partner Center PublisherDisplayName"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build-msix:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run unit tests
+        working-directory: windows
+        run: dotnet test tests/OpenTamilKeyboardWindows.Tests/OpenTamilKeyboardWindows.Tests.csproj -c Release
+
+      - name: Publish OpenTamilKeyboard.exe (self-contained win-x64)
+        working-directory: windows
+        run: dotnet publish OpenTamilKeyboardWindows.csproj -c Release -r win-x64 --self-contained true -o ../msix-stage
+
+      - name: Stage AppxManifest & Assets
+        shell: pwsh
+        run: |
+          $csproj = [xml](Get-Content windows/OpenTamilKeyboardWindows.csproj)
+          $ver = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          $ver4 = "$ver.0"
+
+          $idName = "${{ inputs.identity_name }}"
+          if ([string]::IsNullOrWhiteSpace($idName)) { $idName = "${{ vars.MSIX_IDENTITY_NAME }}" }
+          if ([string]::IsNullOrWhiteSpace($idName)) { $idName = "KavinTechServices.OpenTamilKeyboard" }
+
+          $pub = "${{ inputs.publisher }}"
+          if ([string]::IsNullOrWhiteSpace($pub)) { $pub = "${{ vars.MSIX_PUBLISHER }}" }
+          if ([string]::IsNullOrWhiteSpace($pub)) { $pub = "CN=00000000-0000-0000-0000-000000000000" }
+
+          $pubDisplay = "${{ inputs.publisher_display_name }}"
+          if ([string]::IsNullOrWhiteSpace($pubDisplay)) { $pubDisplay = "${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}" }
+          if ([string]::IsNullOrWhiteSpace($pubDisplay)) { $pubDisplay = "Kavin Tech Services" }
+
+          Write-Host "MSIX Identity: Name=$idName | Publisher=$pub | Display=$pubDisplay | Version=$ver4"
+
+          Copy-Item -Path windows/msix/Assets -Destination msix-stage/Assets -Recurse -Force
+          $manifest = Get-Content windows/msix/AppxManifest.xml -Raw
+          $manifest = $manifest.Replace("__IDENTITY_NAME__", $idName)
+          $manifest = $manifest.Replace("__PUBLISHER__", $pub)
+          $manifest = $manifest.Replace("__PUBLISHER_DISPLAY_NAME__", $pubDisplay)
+          $manifest = $manifest.Replace("__VERSION__", $ver4)
+          $manifest | Set-Content -Path msix-stage/AppxManifest.xml -Encoding UTF8
+
+      - name: Pack MSIX with MakeAppx.exe
+        shell: pwsh
+        run: |
+          $makeappx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "makeappx.exe" |
+            Where-Object { $_.FullName -match "\\x64\\makeappx\.exe$" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $makeappx) { throw "makeappx.exe not found on runner" }
+          Write-Host "Using:" $makeappx
+          New-Item -ItemType Directory -Force -Path msix-out | Out-Null
+          & $makeappx pack /d msix-stage /p msix-out/OpenTamilKeyboard-Store.msix /o
+          Get-Item msix-out/OpenTamilKeyboard-Store.msix | Select-Object Name, Length
+
+      - name: Upload MSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenTamilKeyboard-Store-MSIX
+          path: msix-out/OpenTamilKeyboard-Store.msix
+          retention-days: 30
