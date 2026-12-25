@@ -200,6 +200,13 @@ The [`windows/`](windows/) folder contains the native **.NET 10 WinForms** syste
 * **Safe defaults:** Starts **OFF (System English)** every launch; auto-start with Windows is **unchecked by default** (opt-in only).
 * **100% offline:** Zero ads, zero tracking, zero license checks.
 
+### Windows Installer Silent Switches & Return Codes
+* **Silent Install:** `OpenTamilKeyboard-Setup.exe /S` (also accepts `--silent`, `/quiet`, `/q`)
+* **Silent Uninstall:** `OpenTamilKeyboard-Setup.exe --uninstall /S`
+* **Exit / Return Codes:**
+  * `0` — Installation or uninstallation completed successfully (no reboot required)
+  * `1` — Installation or uninstallation failed (for example, missing elevation/write permission)
+
 ---
 
 ## 🔐 Code Signing Policy
