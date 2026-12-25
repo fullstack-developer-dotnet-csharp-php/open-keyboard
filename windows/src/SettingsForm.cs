@@ -68,7 +68,7 @@ public sealed class SettingsForm : Form
         // Brand Header
         var header = UiTheme.BuildBrandHeader(
             "Open Tamil Keyboard",
-            "Kavin Tech Services  •  Windows 10 & 11  •  v1.3.1",
+            "Kavin Tech Services  •  Windows 10 & 11  •  v1.3.2",
             $"Active: {activeName}");
 
         // Tab Control
@@ -335,7 +335,7 @@ public sealed class SettingsForm : Form
         var aboutCard = MakeCard("About Kavin Tech Services", 700);
         var lblAbout = new Label
         {
-            Text = "Open Tamil Keyboard for Windows (v1.3.1) — Free, offline Tamil & English desktop typing app.\n" +
+            Text = "Open Tamil Keyboard for Windows (v1.3.2) — Free, offline Tamil & English desktop typing app.\n" +
                    "Proprietor & CTO: Siva Subramaniyam  •  Zero ads  •  Zero telemetry  •  Zero license checks",
             ForeColor = UiTheme.Muted,
             Font = new Font("Segoe UI", 9f),

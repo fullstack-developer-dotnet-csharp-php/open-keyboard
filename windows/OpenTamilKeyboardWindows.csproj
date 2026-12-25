@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>OpenTamilKeyboard</AssemblyName>
     <RootNamespace>OpenTamilKeyboardWindows</RootNamespace>
-    <Version>1.3.1</Version>
+    <Version>1.3.2</Version>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <Authors>Open Tamil Keyboard</Authors>
     <Description>Offline Tamil &amp; English desktop keyboard supporting CapsLock vs Shift and Left Shift vs Right Shift</Description>

@@ -11,7 +11,7 @@ namespace OpenTamilKeyboardSetup;
 internal static class Program
 {
     private const string AppName = "Open Tamil Keyboard";
-    private const string AppVersion = "1.3.1";
+    private const string AppVersion = "1.3.2";
     private const string ExeName = "OpenTamilKeyboard.exe";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "OpenTamilKeyboard";
@@ -56,9 +56,28 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         ApplicationConfiguration.Initialize();
 
+        bool isSilent = args.Any(a =>
+            a.Equals("/S", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("--silent", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("/quiet", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("/q", StringComparison.OrdinalIgnoreCase));
+
         if (args.Any(a => a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase)))
         {
-            RunUninstall();
+            RunUninstall(isSilent);
+            return;
+        }
+
+        if (isSilent)
+        {
+            try
+            {
+                InstallCore(autoStart: false, desktopShortcut: false, launchNow: false);
+            }
+            catch
+            {
+                Environment.ExitCode = 1;
+            }
             return;
         }
 
@@ -297,93 +316,7 @@ internal static class Program
 
             try
             {
-                StopRunningApp();
-                CleanupLegacyPerUserInstall();
-                Directory.CreateDirectory(InstallDir);
-
-                var asm = Assembly.GetExecutingAssembly();
-                using (var src = asm.GetManifestResourceStream("payload.OpenTamilKeyboard.exe")
-                    ?? throw new InvalidOperationException("Embedded app payload missing."))
-                using (var dst = File.Create(InstalledExePath))
-                {
-                    src.CopyTo(dst);
-                }
-
-                var selfPath = Environment.ProcessPath;
-                if (!string.IsNullOrEmpty(selfPath) && !string.Equals(selfPath, UninstallExePath, StringComparison.OrdinalIgnoreCase))
-                    File.Copy(selfPath, UninstallExePath, overwrite: true);
-
-                var srcKeymaps = Path.Combine(AppContext.BaseDirectory, "keymaps");
-                if (Directory.Exists(srcKeymaps))
-                {
-                    var destKeymaps = Path.Combine(InstallDir, "keymaps");
-                    Directory.CreateDirectory(destKeymaps);
-                    foreach (var f in Directory.GetFiles(srcKeymaps, "*.xml"))
-                        File.Copy(f, Path.Combine(destKeymaps, Path.GetFileName(f)), overwrite: true);
-                }
-
-                Directory.CreateDirectory(DataDir);
-                var settingsPath = Path.Combine(DataDir, "settings.json");
-                if (!File.Exists(settingsPath))
-                {
-                    var defaults = new
-                    {
-                        ActiveLayout = (string?)null,
-                        LastUsedLayout = "Tamil 26DT.xml",
-                        StartKeymapOff = true,
-                        ShiftFollowsCapsLock = false,
-                        RightShiftTypesSanskrit = false,
-                        ShiftModeVersion = 2,
-                        CapsLockSwitchesToEnglish = false,
-                        BackspaceAsUndo = true,
-                        LegacyShiftInImportedXml = true,
-                        ShowFontHints = true,
-                    };
-                    File.WriteAllText(settingsPath, JsonSerializer.Serialize(defaults, new JsonSerializerOptions { WriteIndented = true }));
-                }
-
-                using (var runKey = Registry.LocalMachine.CreateSubKey(RunKeyPath))
-                {
-                    if (_chkAutoStart.Checked)
-                        runKey.SetValue(RunValueName, $"\"{InstalledExePath}\"");
-                    else
-                        runKey.DeleteValue(RunValueName, throwOnMissingValue: false);
-                }
-
-                Directory.CreateDirectory(CommonStartMenuFolder);
-                CreateShortcut(CommonStartMenuShortcut, InstalledExePath, InstallDir, AppName);
-                if (_chkDesktopShortcut.Checked)
-                    CreateShortcut(CommonDesktopShortcut, InstalledExePath, InstallDir, AppName);
-
-                using (var appPathKey = Registry.LocalMachine.CreateSubKey(AppPathsKeyPath))
-                {
-                    appPathKey.SetValue("", InstalledExePath);
-                    appPathKey.SetValue("Path", InstallDir);
-                }
-
-                using (var unKey = Registry.LocalMachine.CreateSubKey(UninstallKeyPath))
-                {
-                    unKey.SetValue("DisplayName", AppName);
-                    unKey.SetValue("DisplayVersion", AppVersion);
-                    unKey.SetValue("Publisher", "Kavin Tech Services");
-                    unKey.SetValue("InstallLocation", InstallDir);
-                    unKey.SetValue("DisplayIcon", InstalledExePath);
-                    unKey.SetValue("UninstallString", $"\"{UninstallExePath}\" --uninstall");
-                    unKey.SetValue("NoModify", 1, RegistryValueKind.DWord);
-                    unKey.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-                }
-
-                SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
-
-                if (_chkLaunchNow.Checked)
-                {
-                    Process.Start(new ProcessStartInfo(InstalledExePath)
-                    {
-                        WorkingDirectory = InstallDir,
-                        UseShellExecute = true,
-                    });
-                }
-
+                InstallCore(_chkAutoStart.Checked, _chkDesktopShortcut.Checked, _chkLaunchNow.Checked);
                 ShowFinishView();
             }
             catch (Exception ex)
@@ -439,6 +372,97 @@ internal static class Program
         }
     }
 
+    private static void InstallCore(bool autoStart, bool desktopShortcut, bool launchNow)
+    {
+        StopRunningApp();
+        CleanupLegacyPerUserInstall();
+        Directory.CreateDirectory(InstallDir);
+
+        var asm = Assembly.GetExecutingAssembly();
+        using (var src = asm.GetManifestResourceStream("payload.OpenTamilKeyboard.exe")
+            ?? throw new InvalidOperationException("Embedded app payload missing."))
+        using (var dst = File.Create(InstalledExePath))
+        {
+            src.CopyTo(dst);
+        }
+
+        var selfPath = Environment.ProcessPath;
+        if (!string.IsNullOrEmpty(selfPath) && !string.Equals(selfPath, UninstallExePath, StringComparison.OrdinalIgnoreCase))
+            File.Copy(selfPath, UninstallExePath, overwrite: true);
+
+        var srcKeymaps = Path.Combine(AppContext.BaseDirectory, "keymaps");
+        if (Directory.Exists(srcKeymaps))
+        {
+            var destKeymaps = Path.Combine(InstallDir, "keymaps");
+            Directory.CreateDirectory(destKeymaps);
+            foreach (var f in Directory.GetFiles(srcKeymaps, "*.xml"))
+                File.Copy(f, Path.Combine(destKeymaps, Path.GetFileName(f)), overwrite: true);
+        }
+
+        Directory.CreateDirectory(DataDir);
+        var settingsPath = Path.Combine(DataDir, "settings.json");
+        if (!File.Exists(settingsPath))
+        {
+            var defaults = new
+            {
+                ActiveLayout = (string?)null,
+                LastUsedLayout = "Tamil 26DT.xml",
+                StartKeymapOff = true,
+                ShiftFollowsCapsLock = false,
+                RightShiftTypesSanskrit = false,
+                ShiftModeVersion = 2,
+                CapsLockSwitchesToEnglish = false,
+                BackspaceAsUndo = true,
+                LegacyShiftInImportedXml = true,
+                ShowFontHints = true,
+            };
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(defaults, new JsonSerializerOptions { WriteIndented = true }));
+        }
+
+        using (var runKey = Registry.LocalMachine.CreateSubKey(RunKeyPath))
+        {
+            if (autoStart)
+                runKey.SetValue(RunValueName, $"\"{InstalledExePath}\"");
+            else
+                runKey.DeleteValue(RunValueName, throwOnMissingValue: false);
+        }
+
+        Directory.CreateDirectory(CommonStartMenuFolder);
+        CreateShortcut(CommonStartMenuShortcut, InstalledExePath, InstallDir, AppName);
+        if (desktopShortcut)
+            CreateShortcut(CommonDesktopShortcut, InstalledExePath, InstallDir, AppName);
+
+        using (var appPathKey = Registry.LocalMachine.CreateSubKey(AppPathsKeyPath))
+        {
+            appPathKey.SetValue("", InstalledExePath);
+            appPathKey.SetValue("Path", InstallDir);
+        }
+
+        using (var unKey = Registry.LocalMachine.CreateSubKey(UninstallKeyPath))
+        {
+            unKey.SetValue("DisplayName", AppName);
+            unKey.SetValue("DisplayVersion", AppVersion);
+            unKey.SetValue("Publisher", "Kavin Tech Services");
+            unKey.SetValue("InstallLocation", InstallDir);
+            unKey.SetValue("DisplayIcon", InstalledExePath);
+            unKey.SetValue("UninstallString", $"\"{UninstallExePath}\" --uninstall");
+            unKey.SetValue("QuietUninstallString", $"\"{UninstallExePath}\" --uninstall /S");
+            unKey.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            unKey.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        }
+
+        SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+
+        if (launchNow)
+        {
+            Process.Start(new ProcessStartInfo(InstalledExePath)
+            {
+                WorkingDirectory = InstallDir,
+                UseShellExecute = true,
+            });
+        }
+    }
+
     private static void CleanupLegacyPerUserInstall()
     {
         TryDelete(LegacyUserStartShortcut);
@@ -450,14 +474,17 @@ internal static class Program
         try { if (Directory.Exists(LegacyUserInstallDir)) Directory.Delete(LegacyUserInstallDir, recursive: true); } catch { }
     }
 
-    private static void RunUninstall()
+    private static void RunUninstall(bool isSilent)
     {
-        var confirm = MessageBox.Show(
-            $"Uninstall {AppName} for all users on this PC?\n\n(Your personal settings and custom keymaps in %LocalAppData%\\OpenTamilKeyboard will be kept.)",
-            $"Uninstall {AppName}",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question);
-        if (confirm != DialogResult.Yes) return;
+        if (!isSilent)
+        {
+            var confirm = MessageBox.Show(
+                $"Uninstall {AppName} for all users on this PC?\n\n(Your personal settings and custom keymaps in %LocalAppData%\\OpenTamilKeyboard will be kept.)",
+                $"Uninstall {AppName}",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (confirm != DialogResult.Yes) return;
+        }
 
         try
         {
@@ -480,11 +507,15 @@ internal static class Program
                 UseShellExecute = false,
             });
 
-            MessageBox.Show($"{AppName} has been uninstalled.", "Uninstall Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!isSilent)
+                MessageBox.Show($"{AppName} has been uninstalled.", "Uninstall Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Uninstall error:\n\n{ex.Message}", "Uninstall Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!isSilent)
+                MessageBox.Show($"Uninstall error:\n\n{ex.Message}", "Uninstall Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            else
+                Environment.ExitCode = 1;
         }
     }
 
