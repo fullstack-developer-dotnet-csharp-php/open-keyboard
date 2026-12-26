@@ -11,12 +11,13 @@ namespace OpenTamilKeyboardSetup;
 internal static class Program
 {
     private const string AppName = "Open Tamil Keyboard";
-    private const string AppVersion = "1.3.2";
+    private const string AppVersion = "1.3.3";
     private const string ExeName = "OpenTamilKeyboard.exe";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "OpenTamilKeyboard";
     private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenTamilKeyboard";
     private const string AppPathsKeyPath = @"Software\Microsoft\Windows\CurrentVersion\App Paths\OpenTamilKeyboard.exe";
+    private const string FontsKeyPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts";
 
     private static readonly Color Navy = Color.FromArgb(20, 30, 43);
     private static readonly Color NavyLight = Color.FromArgb(30, 44, 62);
@@ -30,10 +31,10 @@ internal static class Program
     private static readonly Color Success = Color.FromArgb(16, 148, 92);
     private static readonly Color SuccessSoft = Color.FromArgb(232, 250, 241);
 
-    private static string InstallDir =>
+    private static string DefaultInstallDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), AppName);
-    private static string InstalledExePath => Path.Combine(InstallDir, ExeName);
-    private static string UninstallExePath => Path.Combine(InstallDir, "OpenTamilKeyboard-Setup.exe");
+    private static string GetInstalledExePath(string installDir) => Path.Combine(installDir, ExeName);
+    private static string GetUninstallExePath(string installDir) => Path.Combine(installDir, "OpenTamilKeyboard-Setup.exe");
     private static string CommonStartMenuFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), "Programs", AppName);
     private static string CommonStartMenuShortcut =>
@@ -72,7 +73,7 @@ internal static class Program
         {
             try
             {
-                InstallCore(autoStart: false, desktopShortcut: false, launchNow: false);
+                InstallCore(DefaultInstallDir, autoStart: false, desktopShortcut: false, installFonts: true, launchNow: false);
             }
             catch
             {
@@ -87,18 +88,23 @@ internal static class Program
     private sealed class SetupForm : Form
     {
         private readonly Panel _contentPanel;
+        private readonly TextBox _txtInstallDir;
+        private readonly Button _btnBrowse;
         private readonly CheckBox _chkAutoStart;
         private readonly CheckBox _chkDesktopShortcut;
+        private readonly CheckBox _chkInstallFonts;
         private readonly CheckBox _chkLaunchNow;
         private readonly ProgressBar _progress;
         private readonly Label _lblStatus;
         private readonly Button _btnInstall;
         private readonly Button _btnCancel;
+        private string _installedDir = DefaultInstallDir;
+        private bool _isFinished;
 
         public SetupForm()
         {
             Text = $"{AppName} Setup — v{AppVersion}";
-            Size = new Size(540, 460);
+            Size = new Size(540, 490);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -187,7 +193,7 @@ internal static class Program
                 MakeChip("No Telemetry", SuccessSoft, Success),
             ]);
 
-            // Install path pill
+            // Install path picker
             var lblDestLabel = new Label
             {
                 Text = "Install location:",
@@ -196,16 +202,42 @@ internal static class Program
                 AutoSize = true,
                 Location = new Point(18, 54),
             };
-            var lblDest = new Label
+            _txtInstallDir = new TextBox
             {
-                Text = InstallDir,
+                Text = DefaultInstallDir,
                 ForeColor = TextDark,
                 BackColor = Color.FromArgb(244, 247, 252),
                 Font = new Font("Consolas", 8.75f),
-                AutoSize = false,
-                Bounds = new Rectangle(18, 74, 448, 28),
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(8, 0, 8, 0),
+                BorderStyle = BorderStyle.FixedSingle,
+                Bounds = new Rectangle(18, 74, 356, 26),
+            };
+            _btnBrowse = new Button
+            {
+                Text = "Browse...",
+                Bounds = new Rectangle(380, 73, 86, 27),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = TextDark,
+                Font = new Font("Segoe UI Semibold", 8.5f),
+                Cursor = Cursors.Hand,
+            };
+            _btnBrowse.FlatAppearance.BorderColor = Border;
+            _btnBrowse.FlatAppearance.BorderSize = 1;
+            _btnBrowse.Click += (_, _) =>
+            {
+                using var dlg = new FolderBrowserDialog
+                {
+                    Description = $"Choose folder to install {AppName}",
+                    SelectedPath = Directory.Exists(_txtInstallDir.Text) ? _txtInstallDir.Text : DefaultInstallDir,
+                    UseDescriptionForTitle = true,
+                };
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
+                {
+                    var chosen = dlg.SelectedPath.Trim();
+                    if (!chosen.EndsWith(AppName, StringComparison.OrdinalIgnoreCase))
+                        chosen = Path.Combine(chosen, AppName);
+                    _txtInstallDir.Text = chosen;
+                }
             };
 
             _chkAutoStart = new CheckBox
@@ -213,7 +245,7 @@ internal static class Program
                 Text = "Start automatically with Windows  (keymap still starts OFF)",
                 Checked = false, // opt-in only
                 AutoSize = true,
-                Location = new Point(20, 118),
+                Location = new Point(20, 114),
                 ForeColor = TextDark,
                 Cursor = Cursors.Hand,
             };
@@ -222,28 +254,37 @@ internal static class Program
                 Text = "Create Desktop shortcut for all users",
                 Checked = true,
                 AutoSize = true,
-                Location = new Point(20, 147),
+                Location = new Point(20, 141),
+                ForeColor = TextDark,
+                Cursor = Cursors.Hand,
+            };
+            _chkInstallFonts = new CheckBox
+            {
+                Text = "Install Tamil + English fonts (Catamaran & Lohit Tamil, SIL OFL)",
+                Checked = true,
+                AutoSize = true,
+                Location = new Point(20, 168),
                 ForeColor = TextDark,
                 Cursor = Cursors.Hand,
             };
             _chkLaunchNow = new CheckBox
             {
-                Text = "Launch Open Tamil Keyboard after installation",
+                Text = "Launch Open Tamil Keyboard when Finish is clicked",
                 Checked = true,
                 AutoSize = true,
-                Location = new Point(20, 176),
+                Location = new Point(20, 195),
                 ForeColor = TextDark,
                 Cursor = Cursors.Hand,
             };
 
             _progress = new ProgressBar
             {
-                Bounds = new Rectangle(18, 210, 448, 8),
+                Bounds = new Rectangle(18, 228, 448, 8),
                 Style = ProgressBarStyle.Marquee,
                 Visible = false,
             };
 
-            _contentPanel.Controls.AddRange([chipFlow, lblDestLabel, lblDest, _chkAutoStart, _chkDesktopShortcut, _chkLaunchNow, _progress]);
+            _contentPanel.Controls.AddRange([chipFlow, lblDestLabel, _txtInstallDir, _btnBrowse, _chkAutoStart, _chkDesktopShortcut, _chkInstallFonts, _chkLaunchNow, _progress]);
 
             // ─── Footer Bar ───
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 62, BackColor = Color.White };
@@ -266,10 +307,25 @@ internal static class Program
                 BackColor = Color.White,
                 ForeColor = TextDark,
                 Cursor = Cursors.Hand,
-                DialogResult = DialogResult.Cancel,
             };
             _btnCancel.FlatAppearance.BorderColor = Border;
             _btnCancel.FlatAppearance.BorderSize = 1;
+            _btnCancel.Click += (_, _) =>
+            {
+                if (_isFinished && _chkLaunchNow.Checked)
+                {
+                    var exePath = GetInstalledExePath(_installedDir);
+                    if (File.Exists(exePath))
+                    {
+                        Process.Start(new ProcessStartInfo(exePath)
+                        {
+                            WorkingDirectory = _installedDir,
+                            UseShellExecute = true,
+                        });
+                    }
+                }
+                Close();
+            };
 
             _btnInstall = new Button
             {
@@ -307,6 +363,13 @@ internal static class Program
 
         private void PerformInstall()
         {
+            var chosenDir = _txtInstallDir.Text.Trim();
+            if (string.IsNullOrWhiteSpace(chosenDir))
+                chosenDir = DefaultInstallDir;
+            _installedDir = chosenDir;
+
+            _txtInstallDir.Enabled = false;
+            _btnBrowse.Enabled = false;
             _btnInstall.Enabled = false;
             _btnCancel.Enabled = false;
             _progress.Visible = true;
@@ -316,12 +379,14 @@ internal static class Program
 
             try
             {
-                InstallCore(_chkAutoStart.Checked, _chkDesktopShortcut.Checked, _chkLaunchNow.Checked);
+                InstallCore(_installedDir, _chkAutoStart.Checked, _chkDesktopShortcut.Checked, _chkInstallFonts.Checked, launchNow: false);
                 ShowFinishView();
             }
             catch (Exception ex)
             {
                 _progress.Visible = false;
+                _txtInstallDir.Enabled = true;
+                _btnBrowse.Enabled = true;
                 _btnInstall.Enabled = true;
                 _btnCancel.Enabled = true;
                 _lblStatus.Text = "Installation failed.";
@@ -343,23 +408,26 @@ internal static class Program
                 Padding = new Padding(12, 6, 12, 6),
                 Location = new Point(22, 24),
             };
+            var fontsNote = _chkInstallFonts.Checked
+                ? "\n• Fonts installed: Catamaran & Lohit Tamil (SIL OFL)  |  TACE-16 fonts: tamilvu.org"
+                : "";
             var lblInfo = new Label
             {
                 Text =
                     $"{AppName} v{AppVersion} is now installed for all users.\n\n" +
+                    $"• Folder: {_installedDir}\n" +
                     "• Press Win and type \"Open Tamil Keyboard\" anytime\n" +
-                    "• Check the system tray (near the clock) for the EN / த icon\n" +
-                    "• Hotkeys: Alt+0 (Off), Alt+1..6 (Layouts)\n" +
-                    "• Auto-start: " + (_chkAutoStart.Checked ? "Enabled (keymap starts OFF)" : "Disabled (opt-in in Settings)") + "\n" +
-                    "• Uninstall anytime from Settings → Apps → Installed apps",
+                    "• Hotkeys: Alt+0 (Off), Alt+1..6 (Layouts)" + fontsNote + "\n" +
+                    "• Auto-start: " + (_chkAutoStart.Checked ? "Enabled (keymap starts OFF)" : "Disabled (opt-in in Settings)"),
                 ForeColor = TextDark,
-                Font = new Font("Segoe UI", 9.5f),
+                Font = new Font("Segoe UI", 9f),
                 AutoSize = false,
-                Bounds = new Rectangle(24, 72, 438, 128),
+                Bounds = new Rectangle(24, 70, 438, 150),
             };
             _contentPanel.Controls.AddRange([lblBadge, lblInfo]);
 
-            _lblStatus.Text = "Done! Thank you for using Kavin Tech Services software.";
+            _isFinished = true;
+            _lblStatus.Text = "Done! Click Finish to exit setup.";
             _lblStatus.ForeColor = Success;
             _btnInstall.Visible = false;
             _btnCancel.Text = "Finish";
@@ -369,35 +437,43 @@ internal static class Program
             _btnCancel.FlatAppearance.BorderSize = 0;
             _btnCancel.FlatAppearance.MouseOverBackColor = Color.FromArgb(11, 114, 181);
             AcceptButton = _btnCancel;
+            CancelButton = _btnCancel;
+            _btnCancel.Focus();
         }
     }
 
-    private static void InstallCore(bool autoStart, bool desktopShortcut, bool launchNow)
+    private static void InstallCore(string installDir, bool autoStart, bool desktopShortcut, bool installFonts, bool launchNow)
     {
         StopRunningApp();
         CleanupLegacyPerUserInstall();
-        Directory.CreateDirectory(InstallDir);
+        Directory.CreateDirectory(installDir);
+
+        var installedExePath = GetInstalledExePath(installDir);
+        var uninstallExePath = GetUninstallExePath(installDir);
 
         var asm = Assembly.GetExecutingAssembly();
         using (var src = asm.GetManifestResourceStream("payload.OpenTamilKeyboard.exe")
             ?? throw new InvalidOperationException("Embedded app payload missing."))
-        using (var dst = File.Create(InstalledExePath))
+        using (var dst = File.Create(installedExePath))
         {
             src.CopyTo(dst);
         }
 
         var selfPath = Environment.ProcessPath;
-        if (!string.IsNullOrEmpty(selfPath) && !string.Equals(selfPath, UninstallExePath, StringComparison.OrdinalIgnoreCase))
-            File.Copy(selfPath, UninstallExePath, overwrite: true);
+        if (!string.IsNullOrEmpty(selfPath) && !string.Equals(selfPath, uninstallExePath, StringComparison.OrdinalIgnoreCase))
+            File.Copy(selfPath, uninstallExePath, overwrite: true);
 
         var srcKeymaps = Path.Combine(AppContext.BaseDirectory, "keymaps");
         if (Directory.Exists(srcKeymaps))
         {
-            var destKeymaps = Path.Combine(InstallDir, "keymaps");
+            var destKeymaps = Path.Combine(installDir, "keymaps");
             Directory.CreateDirectory(destKeymaps);
             foreach (var f in Directory.GetFiles(srcKeymaps, "*.xml"))
                 File.Copy(f, Path.Combine(destKeymaps, Path.GetFileName(f)), overwrite: true);
         }
+
+        if (installFonts)
+            InstallBundledFonts(asm, installDir);
 
         Directory.CreateDirectory(DataDir);
         var settingsPath = Path.Combine(DataDir, "settings.json");
@@ -414,6 +490,7 @@ internal static class Program
                 CapsLockSwitchesToEnglish = false,
                 BackspaceAsUndo = true,
                 LegacyShiftInImportedXml = true,
+                ClearBrowserAutocomplete = true,
                 ShowFontHints = true,
             };
             File.WriteAllText(settingsPath, JsonSerializer.Serialize(defaults, new JsonSerializerOptions { WriteIndented = true }));
@@ -422,20 +499,20 @@ internal static class Program
         using (var runKey = Registry.LocalMachine.CreateSubKey(RunKeyPath))
         {
             if (autoStart)
-                runKey.SetValue(RunValueName, $"\"{InstalledExePath}\"");
+                runKey.SetValue(RunValueName, $"\"{installedExePath}\"");
             else
                 runKey.DeleteValue(RunValueName, throwOnMissingValue: false);
         }
 
         Directory.CreateDirectory(CommonStartMenuFolder);
-        CreateShortcut(CommonStartMenuShortcut, InstalledExePath, InstallDir, AppName);
+        CreateShortcut(CommonStartMenuShortcut, installedExePath, installDir, AppName);
         if (desktopShortcut)
-            CreateShortcut(CommonDesktopShortcut, InstalledExePath, InstallDir, AppName);
+            CreateShortcut(CommonDesktopShortcut, installedExePath, installDir, AppName);
 
         using (var appPathKey = Registry.LocalMachine.CreateSubKey(AppPathsKeyPath))
         {
-            appPathKey.SetValue("", InstalledExePath);
-            appPathKey.SetValue("Path", InstallDir);
+            appPathKey.SetValue("", installedExePath);
+            appPathKey.SetValue("Path", installDir);
         }
 
         using (var unKey = Registry.LocalMachine.CreateSubKey(UninstallKeyPath))
@@ -443,10 +520,10 @@ internal static class Program
             unKey.SetValue("DisplayName", AppName);
             unKey.SetValue("DisplayVersion", AppVersion);
             unKey.SetValue("Publisher", "Kavin Tech Services");
-            unKey.SetValue("InstallLocation", InstallDir);
-            unKey.SetValue("DisplayIcon", InstalledExePath);
-            unKey.SetValue("UninstallString", $"\"{UninstallExePath}\" --uninstall");
-            unKey.SetValue("QuietUninstallString", $"\"{UninstallExePath}\" --uninstall /S");
+            unKey.SetValue("InstallLocation", installDir);
+            unKey.SetValue("DisplayIcon", installedExePath);
+            unKey.SetValue("UninstallString", $"\"{uninstallExePath}\" --uninstall");
+            unKey.SetValue("QuietUninstallString", $"\"{uninstallExePath}\" --uninstall /S");
             unKey.SetValue("NoModify", 1, RegistryValueKind.DWord);
             unKey.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
@@ -455,11 +532,63 @@ internal static class Program
 
         if (launchNow)
         {
-            Process.Start(new ProcessStartInfo(InstalledExePath)
+            Process.Start(new ProcessStartInfo(installedExePath)
             {
-                WorkingDirectory = InstallDir,
+                WorkingDirectory = installDir,
                 UseShellExecute = true,
             });
+        }
+    }
+
+    private static void InstallBundledFonts(Assembly asm, string installDir)
+    {
+        var windowsFontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        var localFontsDir = Path.Combine(installDir, "fonts");
+        Directory.CreateDirectory(localFontsDir);
+
+        using var licenseSrc = asm.GetManifestResourceStream("fonts.LICENSE-OFL.txt");
+        if (licenseSrc is not null)
+        {
+            using var licenseDst = File.Create(Path.Combine(localFontsDir, "LICENSE-OFL.txt"));
+            licenseSrc.CopyTo(licenseDst);
+        }
+
+        var fonts = new (string ResourceName, string FileName, string RegistryName)[]
+        {
+            ("fonts.Catamaran-Regular.ttf", "Catamaran-Regular.ttf", "Catamaran Regular (TrueType)"),
+            ("fonts.Catamaran-Bold.ttf",    "Catamaran-Bold.ttf",    "Catamaran Bold (TrueType)"),
+            ("fonts.Lohit-Tamil.ttf",       "Lohit-Tamil.ttf",       "Lohit Tamil (TrueType)"),
+        };
+
+        using var fontsKey = Registry.LocalMachine.OpenSubKey(FontsKeyPath, writable: true);
+        var installedAny = false;
+        foreach (var (resName, fileName, regName) in fonts)
+        {
+            using var src = asm.GetManifestResourceStream(resName);
+            if (src is null) continue;
+
+            var localPath = Path.Combine(localFontsDir, fileName);
+            using (var localDst = File.Create(localPath))
+                src.CopyTo(localDst);
+
+            var sysPath = Path.Combine(windowsFontsDir, fileName);
+            try
+            {
+                if (!File.Exists(sysPath))
+                    File.Copy(localPath, sysPath, overwrite: false);
+                fontsKey?.SetValue(regName, fileName);
+                AddFontResourceW(sysPath);
+                installedAny = true;
+            }
+            catch
+            {
+                // Keep local copy even if system font is locked by an active app
+            }
+        }
+
+        if (installedAny)
+        {
+            SendMessageTimeout(new IntPtr(0xFFFF), 0x001D, IntPtr.Zero, IntPtr.Zero, 0x0002, 1000, out _);
         }
     }
 
@@ -488,6 +617,14 @@ internal static class Program
 
         try
         {
+            var installDir = DefaultInstallDir;
+            using (var unKeyRead = Registry.LocalMachine.OpenSubKey(UninstallKeyPath, writable: false))
+            {
+                var regLoc = unKeyRead?.GetValue("InstallLocation") as string;
+                if (!string.IsNullOrWhiteSpace(regLoc))
+                    installDir = regLoc;
+            }
+
             StopRunningApp();
             using (var runKey = Registry.LocalMachine.OpenSubKey(RunKeyPath, writable: true))
                 runKey?.DeleteValue(RunValueName, throwOnMissingValue: false);
@@ -497,11 +634,11 @@ internal static class Program
             TryDelete(CommonStartMenuShortcut);
             try { if (Directory.Exists(CommonStartMenuFolder)) Directory.Delete(CommonStartMenuFolder, recursive: true); } catch { }
             TryDelete(CommonDesktopShortcut);
-            TryDelete(InstalledExePath);
+            TryDelete(GetInstalledExePath(installDir));
 
             SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
 
-            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 2 >nul & rmdir /s /q \"{InstallDir}\"")
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 2 >nul & rmdir /s /q \"{installDir}\"")
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
@@ -549,4 +686,10 @@ internal static class Program
 
     [DllImport("shell32.dll")]
     private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int AddFontResourceW(string lpszFilename);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
 }
