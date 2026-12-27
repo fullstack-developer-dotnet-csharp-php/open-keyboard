@@ -40,10 +40,10 @@ android {
         targetSdk = 36
         versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
             ?: findProperty("android.versionCode")?.toString()?.toIntOrNull()
-            ?: 3
+            ?: 4
         versionName = System.getenv("ANDROID_VERSION_NAME")?.takeIf { it.isNotBlank() }
             ?: findProperty("android.versionName")?.toString()?.takeIf { it.isNotBlank() }
-            ?: "2.0.1"
+            ?: "2.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

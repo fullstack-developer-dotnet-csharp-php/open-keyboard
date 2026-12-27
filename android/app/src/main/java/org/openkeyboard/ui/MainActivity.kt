@@ -133,6 +133,17 @@ class MainActivity : AppCompatActivity() {
         binding.cardWindowsWebsite.setOnClickListener { openWindowsSite() }
         binding.btnOpenWindowsWebsite.setOnClickListener { openWindowsSite() }
 
+        val tutorialVideoUrl = "https://youtu.be/GVDy9mdvJ_0"
+        val openTutorialVideo: () -> Unit = {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tutorialVideoUrl)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Watch at $tutorialVideoUrl", Toast.LENGTH_SHORT).show()
+            }
+        }
+        binding.cardVideoTutorial.setOnClickListener { openTutorialVideo() }
+        binding.btnWatchTutorial.setOnClickListener { openTutorialVideo() }
+
         val creditText = "Developed and maintained By Kavin Tech Services"
         val brandName = "Kavin Tech Services"
         val linkUrl = "https://www.linkedin.com/in/fullstack-developer-dotnet-csharp-php/"
