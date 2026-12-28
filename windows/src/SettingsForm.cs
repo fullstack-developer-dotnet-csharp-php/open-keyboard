@@ -335,7 +335,7 @@ public sealed class SettingsForm : Form
         var aboutCard = MakeCard("About Kavin Tech Services", 700);
         var lblAbout = new Label
         {
-            Text = "Open Tamil Keyboard for Windows (v1.3.3) — Free, offline Tamil & English desktop typing app.\n" +
+            Text = "Open Tamil Keyboard for Windows (v1.3.4) — Free, offline Tamil & English desktop typing app.\n" +
                    "Proprietor & CTO: Siva Subramaniyam  •  Zero ads  •  Zero telemetry  •  Zero license checks",
             ForeColor = UiTheme.Muted,
             Font = new Font("Segoe UI", 9f),
@@ -352,7 +352,16 @@ public sealed class SettingsForm : Form
         btnGitHub.Location = new Point(176, 100);
         btnGitHub.Click += (_, _) => OpenUrl(RepoUrl);
 
-        aboutCard.Controls.AddRange([lblAbout, btnUpdates, btnGitHub]);
+        var btnFontLib = UiTheme.MakeSecondaryButton("Font Library (Unicode + TACE-16)...", 236, 32);
+        btnFontLib.Font = new Font("Segoe UI", 8.75f);
+        btnFontLib.Location = new Point(348, 100);
+        btnFontLib.Click += (_, _) =>
+        {
+            using var dlg = new FontLibraryForm();
+            dlg.ShowDialog(this);
+        };
+
+        aboutCard.Controls.AddRange([lblAbout, btnUpdates, btnGitHub, btnFontLib]);
         aboutCard.Height = 152;
         behStack.Controls.Add(aboutCard);
 

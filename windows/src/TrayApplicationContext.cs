@@ -17,6 +17,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly Icon _offIcon;
     private readonly SynchronizationContext _uiContext;
     private SettingsForm? _openSettingsForm;
+    private FontLibraryForm? _openFontLibraryForm;
 
     private static readonly string[] BuiltInOrder =
     [
@@ -299,6 +300,10 @@ public sealed class TrayApplicationContext : ApplicationContext
         importItem.Click += (_, _) => ImportCustomXml();
         _menu.Items.Add(importItem);
 
+        var fontLibItem = new ToolStripMenuItem("Font Library (Unicode & TACE-16)...");
+        fontLibItem.Click += (_, _) => OpenFontLibraryDialog();
+        _menu.Items.Add(fontLibItem);
+
         var helpItem = new ToolStripMenuItem("Typing Guide (Shift / CapsLock)...");
         helpItem.Click += (_, _) => ShowHelpDialog();
         _menu.Items.Add(helpItem);
@@ -312,6 +317,20 @@ public sealed class TrayApplicationContext : ApplicationContext
         var exitItem = new ToolStripMenuItem("Exit");
         exitItem.Click += (_, _) => ExitThread();
         _menu.Items.Add(exitItem);
+    }
+
+    private void OpenFontLibraryDialog()
+    {
+        if (_openFontLibraryForm is { IsDisposed: false })
+        {
+            _openFontLibraryForm.BringToFront();
+            _openFontLibraryForm.Activate();
+            return;
+        }
+        using var dlg = new FontLibraryForm();
+        _openFontLibraryForm = dlg;
+        dlg.ShowDialog();
+        _openFontLibraryForm = null;
     }
 
     private void OpenSettingsDialog()
