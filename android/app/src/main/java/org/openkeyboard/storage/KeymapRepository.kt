@@ -50,6 +50,9 @@ class KeymapRepository(private val context: Context) {
         private const val PREF_GLOBAL_SUGGESTIONS = "pref_global_suggestions"
         private const val PREF_PREFIX_SUGGESTIONS_KEYMAP = "pref_suggestions_keymap_"
         private const val PREF_CUSTOM_EMOJIS = "pref_custom_emojis_v1"
+        private const val PREF_REVIEW_ACTIVE_DAYS = "pref_review_active_days_v1"
+        private const val PREF_REVIEW_NEVER_ASK = "pref_review_never_ask_v1"
+        private const val PREF_REVIEW_CLOSE_COUNT = "pref_review_close_count_v1"
         private const val DEFAULT_KEYMAP_ID = "English"
 
         val DEFAULT_EMOJIS = listOf(
@@ -438,5 +441,52 @@ class KeymapRepository(private val context: Context) {
             .remove("pref_custom_emojis_v2")
             .remove(PREF_CUSTOM_EMOJIS)
             .apply()
+    }
+
+    private fun todayDayKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        return "%04d-%02d-%02d".format(y, m, d)
+    }
+
+    private fun loadReviewPromptState(): ReviewPromptState {
+        val rawDays = prefs.getString(PREF_REVIEW_ACTIVE_DAYS, "") ?: ""
+        val days = rawDays.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        return ReviewPromptState(
+            activeDays = days,
+            neverAsk = prefs.getBoolean(PREF_REVIEW_NEVER_ASK, false),
+            closeCount = prefs.getInt(PREF_REVIEW_CLOSE_COUNT, 0),
+        )
+    }
+
+    private fun saveReviewPromptState(state: ReviewPromptState) {
+        prefs.edit()
+            .putString(PREF_REVIEW_ACTIVE_DAYS, state.activeDays.joinToString(","))
+            .putBoolean(PREF_REVIEW_NEVER_ASK, state.neverAsk)
+            .putInt(PREF_REVIEW_CLOSE_COUNT, state.closeCount)
+            .apply()
+    }
+
+    fun recordKeyboardActiveDay() {
+        val current = loadReviewPromptState()
+        val updated = ReviewPromptPolicy.recordActiveDay(current, todayDayKey())
+        if (updated != current) {
+            saveReviewPromptState(updated)
+        }
+    }
+
+    fun shouldShowReviewPrompt(isSensitiveField: Boolean): Boolean =
+        ReviewPromptPolicy.shouldShow(loadReviewPromptState(), isSensitiveField)
+
+    fun snoozeReviewPrompt() {
+        val updated = ReviewPromptPolicy.closeForNow(loadReviewPromptState())
+        saveReviewPromptState(updated)
+    }
+
+    fun dismissReviewPromptForever() {
+        val updated = ReviewPromptPolicy.dismissForever(loadReviewPromptState())
+        saveReviewPromptState(updated)
     }
 }

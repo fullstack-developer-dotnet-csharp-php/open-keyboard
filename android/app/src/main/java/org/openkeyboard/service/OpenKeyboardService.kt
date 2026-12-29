@@ -2,14 +2,20 @@ package org.openkeyboard.service
 
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
 import android.os.Build
 import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,6 +32,8 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
     private lateinit var suggestionManager: SuggestionManager
     private var engine: OpenKeyboardEngine? = null
     private var keyboardView: KeyboardView? = null
+    private var reviewBannerView: View? = null
+    private var reviewDismissedThisSession = false
 
     override fun onCreate() {
         super.onCreate()
@@ -65,6 +73,10 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
         container.addView(view)
 
+        val banner = buildReviewBannerView()
+        container.addView(banner)
+        reviewBannerView = banner
+
         ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@setOnApplyWindowInsetsListener insets
             val sysInsets = insets.getInsets(
@@ -100,9 +112,125 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         keyboardView?.currentBufferText = ""
         if (isSensitiveOrPasswordField(info)) {
             keyboardView?.currentSuggestions = emptyList()
+            reviewBannerView?.visibility = View.GONE
+        } else {
+            repository.recordKeyboardActiveDay()
+            refreshReviewBannerVisibility(info)
         }
 
         updateActionKey(info)
+    }
+
+    private fun dpInt(dp: Int): Int = (resources.displayMetrics.density * dp).toInt()
+
+    private fun makeBannerPill(text: String, bgColor: Int, textColor: Int, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = 11.5f
+            setTextColor(textColor)
+            gravity = Gravity.CENTER
+            setPadding(dpInt(10), dpInt(5), dpInt(10), dpInt(5))
+            background = GradientDrawable().apply {
+                setColor(bgColor)
+                cornerRadius = dpInt(14).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dpInt(5)
+            }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun buildReviewBannerView(): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#242731"))
+            setPadding(dpInt(10), dpInt(4), dpInt(8), dpInt(4))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dpInt(40),
+                Gravity.TOP
+            )
+
+            val label = TextView(this@OpenKeyboardService).apply {
+                text = "⭐ Enjoying Open Tamil Keyboard?"
+                textSize = 12f
+                setTextColor(Color.parseColor("#F1F5F9"))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val btnRate = makeBannerPill(
+                "Rate",
+                Color.parseColor("#38BDF8"),
+                Color.parseColor("#0F172A")
+            ) {
+                repository.dismissReviewPromptForever()
+                reviewDismissedThisSession = true
+                reviewBannerView?.visibility = View.GONE
+                openPlayStoreForReview()
+            }
+
+            val btnNever = makeBannerPill(
+                "Never ask",
+                Color.parseColor("#334155"),
+                Color.parseColor("#E2E8F0")
+            ) {
+                repository.dismissReviewPromptForever()
+                reviewDismissedThisSession = true
+                reviewBannerView?.visibility = View.GONE
+            }
+
+            val btnClose = makeBannerPill(
+                "✕",
+                Color.parseColor("#334155"),
+                Color.parseColor("#CBD5E1")
+            ) {
+                repository.snoozeReviewPrompt()
+                reviewDismissedThisSession = true
+                reviewBannerView?.visibility = View.GONE
+            }
+
+            addView(label)
+            addView(btnRate)
+            addView(btnNever)
+            addView(btnClose)
+        }
+    }
+
+    private fun openPlayStoreForReview() {
+        val pkg = packageName
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val webIntent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(webIntent)
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun refreshReviewBannerVisibility(info: EditorInfo? = currentInputEditorInfo) {
+        val banner = reviewBannerView ?: return
+        val hasSuggestions = keyboardView?.currentSuggestions?.isNotEmpty() == true
+        val show = !reviewDismissedThisSession &&
+            !hasSuggestions &&
+            repository.shouldShowReviewPrompt(isSensitiveOrPasswordField(info))
+        banner.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -232,18 +360,21 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
         if (isSensitiveOrPasswordField() || !kv.isSuggestionsEnabled) {
             currentWordPrefix.clear()
             kv.currentSuggestions = emptyList()
+            refreshReviewBannerVisibility()
             return
         }
 
         val prefix = currentWordPrefix.toString().trim()
         if (prefix.isEmpty()) {
             kv.currentSuggestions = emptyList()
+            refreshReviewBannerVisibility()
             return
         }
 
         val avoid = !repository.isSuggestionsEnabled(activeKeymapId, activeLanguage)
         if (avoid) {
             kv.currentSuggestions = emptyList()
+            refreshReviewBannerVisibility()
             return
         }
 
@@ -254,6 +385,7 @@ class OpenKeyboardService : InputMethodService(), KeyboardView.OnKeyboardActionL
             avoidSuggestions = avoid
         )
         kv.currentSuggestions = results
+        refreshReviewBannerVisibility()
     }
 
     override fun onSuggestion(suggestion: String) {
